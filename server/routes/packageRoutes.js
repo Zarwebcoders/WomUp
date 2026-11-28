@@ -1,6 +1,16 @@
 const express = require('express');
 const router = express.Router();
-const { getPackages, buyPackage, getPackageRequests, getMyPackageRequests, updateRequestStatus, getNotifications, getPackageRequestSlip } = require('../controllers/packageController');
+const {
+    getPackages,
+    buyPackage,
+    getPackageRequests,
+    getMyPackageRequests,
+    updateRequestStatus,
+    getNotifications,
+    getPackageRequestSlip,
+    distributeDailyReferralIncomes,
+    getPendingDistributionCount
+} = require('../controllers/packageController');
 const { protect, admin } = require('../middleware/authMiddleware');
 const multer = require('multer');
 
@@ -28,5 +38,8 @@ router.get('/requests', protect, admin, getPackageRequests);
 router.get('/requests/:id/slip', protect, admin, getPackageRequestSlip);
 router.put('/requests/:id', protect, admin, updateRequestStatus);
 router.get('/notifications', protect, admin, getNotifications);
+router.get('/cron/distribute-daily', distributeDailyReferralIncomes);
+router.post('/distribute-daily', protect, admin, distributeDailyReferralIncomes);
+router.get('/pending-distribution-count', protect, admin, getPendingDistributionCount);
 
 module.exports = router;

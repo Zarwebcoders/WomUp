@@ -155,3 +155,22 @@ const server = app.listen(PORT, () => {
 // keepAliveTimeout must be > load balancer idle timeout (typically 60s on most hosts).
 server.keepAliveTimeout = 65000;  // 65 seconds
 server.headersTimeout = 66000;    // must be > keepAliveTimeout
+
+// Schedule daily 12:00 AM IST (18:30 UTC) distribution for non-serverless persistent environments
+if (process.env.NODE_ENV !== 'test') {
+    let lastRunDate = '';
+    setInterval(() => {
+        const now = new Date();
+        const utcHours = now.getUTCHours();
+        const utcMinutes = now.getUTCMinutes();
+        const todayStr = now.toISOString().slice(0, 10);
+
+        // 12:00 AM IST = 18:30 UTC
+        if (utcHours === 18 && utcMinutes >= 30 && utcMinutes <= 32 && lastRunDate !== todayStr) {
+            lastRunDate = todayStr;
+            console.log('⏰ [Scheduler] Running Daily 12:00 AM IST Referral & Level Income Distribution...');
+            const { distributeDailyReferralIncomes } = require('./controllers/packageController');
+            distributeDailyReferralIncomes().catch(err => console.error('Daily Distribution Scheduler Error:', err));
+        }
+    }, 60 * 1000);
+}

@@ -13,6 +13,8 @@ const AdminPackageRequests = () => {
     const [debouncedSearch, setDebouncedSearch] = useState('');
     const [message, setMessage] = useState('');
     const [processingId, setProcessingId] = useState(null);
+    const [distributing, setDistributing] = useState(false);
+    const [pendingDistCount, setPendingDistCount] = useState(0);
 
     // Filter states
     const [packages, setPackages] = useState([]);
@@ -58,7 +60,38 @@ const AdminPackageRequests = () => {
 
     useEffect(() => {
         fetchRequests();
+        fetchPendingDistributionCount();
     }, [debouncedSearch, user.token]);
+
+    const fetchPendingDistributionCount = async () => {
+        try {
+            const config = {
+                headers: { Authorization: `Bearer ${user.token}` }
+            };
+            const { data } = await axios.get(`${API_URL}/api/packages/pending-distribution-count`, config);
+            setPendingDistCount(data.pendingCount || 0);
+        } catch (err) {
+            console.error('Error fetching pending distribution count:', err);
+        }
+    };
+
+    const handleDistributeDaily = async () => {
+        if (!window.confirm('Are you sure you want to run the 12:00 AM Daily Referral & Level Income Distribution now?')) return;
+        setDistributing(true);
+        try {
+            const config = {
+                headers: { Authorization: `Bearer ${user.token}` }
+            };
+            const { data } = await axios.post(`${API_URL}/api/packages/distribute-daily`, {}, config);
+            setMessage({ type: 'success', text: `Daily distribution completed: ${data.processedRequests} package(s) processed!` });
+            fetchPendingDistributionCount();
+            fetchRequests();
+        } catch (err) {
+            setMessage({ type: 'error', text: err.response?.data?.message || 'Distribution failed' });
+        } finally {
+            setDistributing(false);
+        }
+    };
 
     const fetchRequests = async () => {
         setLoading(true);
@@ -246,16 +279,33 @@ const AdminPackageRequests = () => {
                     ))}
                 </div>
 
-                {/* Search */}
-                <div className="relative">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
-                    <input 
-                        type="text"
-                        placeholder="Search user, email or TXID..."
-                        className="bg-white/5 border border-white/10 rounded-xl py-2.5 pl-10 pr-4 text-sm text-white outline-none focus:border-primary min-w-[300px] transition-all"
-                        value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
-                    />
+                {/* Action Button & Search */}
+                <div className="flex flex-wrap items-center gap-3">
+                    <button
+                        onClick={handleDistributeDaily}
+                        disabled={distributing}
+                        className="flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-amber-500/20 to-primary/20 hover:from-amber-500/30 hover:to-primary/30 border border-amber-500/40 text-amber-300 rounded-xl text-xs font-bold transition-all disabled:opacity-50 shadow-lg shadow-amber-500/10 cursor-pointer"
+                        title="Run 12:00 AM Midnight Daily Referral Income Distribution immediately"
+                    >
+                        <Clock size={15} className={distributing ? 'animate-spin' : ''} />
+                        <span>{distributing ? 'Calculating...' : 'Run 12 AM Distribution'}</span>
+                        {pendingDistCount > 0 && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500 text-black">
+                                {pendingDistCount} Pending
+                            </span>
+                        )}
+                    </button>
+
+                    <div className="relative">
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+                        <input 
+                            type="text"
+                            placeholder="Search user, email or TXID..."
+                            className="bg-white/5 border border-white/10 rounded-xl py-2.5 pl-10 pr-4 text-sm text-white outline-none focus:border-primary min-w-[280px] transition-all"
+                            value={searchTerm}
+                            onChange={(e) => setSearchTerm(e.target.value)}
+                        />
+                    </div>
                 </div>
             </div>
 

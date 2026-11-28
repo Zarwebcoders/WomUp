@@ -160,13 +160,14 @@ const updateRequestStatus = async (req, res) => {
         user.activatedAt = new Date();
         await user.save();
 
-        // Distribute Incomes up to 10 levels
-        if (user.referredBy) {
-            await distributeIncomes(user.referredBy, user._id, pkg, 1, null, request.quantity || 1);
-        }
+        // Option 2: Pure 12:00 AM Midnight Batch Distribution
+        // Referral and level incomes are not distributed in real-time during daytime.
+        // Instead, request is marked pending for the 12:00 AM midnight daily cron job.
+        request.incomeDistributed = false;
+        await request.save();
     }
 
-    res.json({ message: `Request ${status} successfully` });
+    res.json({ message: `Request ${status} successfully. Referral & level income will be calculated and distributed at 12:00 AM midnight.` });
 };
 
 // Cutoff date for new referral rates transition: 2026-07-02T18:00:00Z
@@ -239,23 +240,35 @@ const distributeIncomes = async (sponsorIdOrCode, fromUserId, pkg, level, purcha
             // Referral Income (Fixed Amount) only
             const refAmount = (referralAmounts[level - 1] || 0) * quantity;
             if (refAmount > 0) {
-                const isVisible = require('../utils/visibilityUtils').isIncomeVisibleNow();
-                if (isVisible) {
-                    sponsor.referralIncome += refAmount;
-                    sponsor.totalIncome += refAmount;
-                }
-                
-                await Income.create({
-                    userId: sponsor._id, // Must be the sponsor's ObjectId!
-                    incomeType: 'referral',
-                    amount: refAmount,
+                // Prevent duplicate income for same sponsor, fromUser, level
+                const alreadyExists = await Income.findOne({
+                    userId: sponsor._id,
                     fromUser: fromUserId,
                     level: level,
-                    showToUser: isVisible
+                    incomeType: 'referral'
                 });
 
-                if (isVisible) {
-                    await sponsor.save();
+                if (alreadyExists) {
+                    console.log(`[Referral Payout] Income already exists for sponsor ${sponsor.userId || sponsor.name} from ${fromUserId} at level ${level}. Skipping duplicate.`);
+                } else {
+                    const isVisible = require('../utils/visibilityUtils').isIncomeVisibleNow();
+                    if (isVisible) {
+                        sponsor.referralIncome += refAmount;
+                        sponsor.totalIncome += refAmount;
+                    }
+                    
+                    await Income.create({
+                        userId: sponsor._id, // Must be the sponsor's ObjectId!
+                        incomeType: 'referral',
+                        amount: refAmount,
+                        fromUser: fromUserId,
+                        level: level,
+                        showToUser: isVisible
+                    });
+
+                    if (isVisible) {
+                        await sponsor.save();
+                    }
                 }
             }
         }
@@ -269,6 +282,108 @@ const distributeIncomes = async (sponsorIdOrCode, fromUserId, pkg, level, purcha
     const shouldContinue = sponsor.referredBy;
     if (shouldContinue) {
         await distributeIncomes(sponsor.referredBy, fromUserId, pkg, nextLevel, dateForRates, quantity);
+    }
+};
+
+// @desc    Distribute pending referral & level incomes for the day (Daily 12:00 AM Midnight Cron)
+// @route   GET /api/packages/cron/distribute-daily
+// @route   POST /api/packages/distribute-daily
+// @access  Internal (Vercel Cron) / Admin
+const distributeDailyReferralIncomes = async (req, res) => {
+    try {
+        const isVercelCron = req?.headers && req.headers['x-vercel-cron'] === '1';
+        const isAdmin = req?.user && req.user.role === 'admin';
+
+        if (!isVercelCron && !isAdmin && process.env.NODE_ENV === 'production' && req) {
+            return res.status(401).json({ message: 'Unauthorized access' });
+        }
+
+        console.log('⏰ [12:00 AM Daily Distribution] Starting daily referral & level income calculation...');
+
+        // 1. Find all approved package requests where income has not been distributed yet
+        const pendingRequests = await PackageRequest.find({
+            status: 'approved',
+            incomeDistributed: { $ne: true }
+        }).populate('userId').populate('packageId');
+
+        let processedRequests = 0;
+
+        for (const reqDoc of pendingRequests) {
+            const buyer = reqDoc.userId;
+            const pkg = reqDoc.packageId;
+
+            if (buyer && pkg && buyer.referredBy) {
+                console.log(`[12:00 AM Distribution] Processing buyer ${buyer.name} (${buyer.userId}) - Pkg: ${pkg.packageName} x${reqDoc.quantity}`);
+                await distributeIncomes(
+                    buyer.referredBy,
+                    buyer._id,
+                    pkg,
+                    1,
+                    buyer.packagePurchaseDate || reqDoc.createdAt,
+                    reqDoc.quantity || 1
+                );
+            }
+
+            reqDoc.incomeDistributed = true;
+            reqDoc.incomeDistributedAt = new Date();
+            await reqDoc.save();
+            processedRequests++;
+        }
+
+        // 2. Safety Net: Check active users with package where no referral income was created
+        const activeUsersWithoutIncomes = await User.find({
+            isActive: true,
+            packageId: { $ne: null },
+            referredBy: { $exists: true, $ne: null }
+        }).populate('packageId');
+
+        let safetyNetCount = 0;
+        for (const u of activeUsersWithoutIncomes) {
+            const hasIncome = await Income.findOne({ fromUser: u._id, incomeType: 'referral' });
+            if (!hasIncome) {
+                console.log(`[12:00 AM Distribution Safety Net] Distributing for active user without income record: ${u.name} (${u.userId})`);
+                await distributeIncomes(
+                    u.referredBy,
+                    u._id,
+                    u.packageId,
+                    1,
+                    u.packagePurchaseDate || u.activatedAt || u.createdAt,
+                    u.packageQuantity || 1
+                );
+                safetyNetCount++;
+            }
+        }
+
+        console.log(`✅ [12:00 AM Daily Distribution] Finished: ${processedRequests} request(s), ${safetyNetCount} safety user(s).`);
+
+        if (res) {
+            return res.json({
+                success: true,
+                message: 'Daily 12:00 AM referral & level income distribution completed successfully',
+                processedRequests,
+                safetyNetCount
+            });
+        }
+    } catch (error) {
+        console.error('Daily Referral Distribution Error:', error);
+        if (res) {
+            return res.status(500).json({ success: false, message: 'Server Error', error: error.message });
+        }
+    }
+};
+
+// @desc    Get count of package requests pending 12:00 AM midnight distribution
+// @route   GET /api/packages/pending-distribution-count
+// @access  Admin
+const getPendingDistributionCount = async (req, res) => {
+    try {
+        const count = await PackageRequest.countDocuments({
+            status: 'approved',
+            incomeDistributed: { $ne: true }
+        });
+        res.json({ pendingCount: count });
+    } catch (error) {
+        res.status(500).json({ message: 'Server Error' });
     }
 };
 
@@ -292,4 +407,14 @@ const getNotifications = async (req, res) => {
     }
 };
 
-module.exports = { getPackages, buyPackage, getPackageRequests, getMyPackageRequests, updateRequestStatus, getNotifications, getPackageRequestSlip };
+module.exports = {
+    getPackages,
+    buyPackage,
+    getPackageRequests,
+    getMyPackageRequests,
+    updateRequestStatus,
+    getNotifications,
+    getPackageRequestSlip,
+    distributeDailyReferralIncomes,
+    getPendingDistributionCount
+};

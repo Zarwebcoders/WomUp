@@ -32,6 +32,14 @@ const packageRequestSchema = new mongoose.Schema({
         default: 'pending',
         index: true
     },
+    incomeDistributed: {
+        type: Boolean,
+        default: false,
+        index: true
+    },
+    incomeDistributedAt: {
+        type: Date
+    },
     createdAt: {
         type: Date,
         default: Date.now,

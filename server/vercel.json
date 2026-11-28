@@ -14,6 +14,10 @@
   ],
   "crons": [
     {
+      "path": "/api/packages/cron/distribute-daily",
+      "schedule": "30 18 * * *"
+    },
+    {
       "path": "/api/roi/distribute",
       "schedule": "0 0 * * *"
     },
