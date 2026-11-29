@@ -285,6 +285,57 @@ const distributeIncomes = async (sponsorIdOrCode, fromUserId, pkg, level, purcha
     }
 };
 
+// Calculate next 12:00 AM IST (18:30 UTC) for a given date
+const getNextMidnightIST = (date) => {
+    const d = new Date(date || Date.now());
+    const istMs = d.getTime() + (5.5 * 60 * 60 * 1000);
+    const istDate = new Date(istMs);
+    const nextMidnightISTMs = Date.UTC(
+        istDate.getUTCFullYear(),
+        istDate.getUTCMonth(),
+        istDate.getUTCDate() + 1,
+        0, 0, 0, 0
+    );
+    return new Date(nextMidnightISTMs - (5.5 * 60 * 60 * 1000));
+};
+
+let isRunningDailyDistribution = false;
+let lastAutoCheckTime = 0;
+
+// Self-healing automatic checker: automatically runs if it is past midnight for any pending approved request
+const autoTriggerDailyDistributionIfNeeded = async () => {
+    const now = Date.now();
+    // Throttle check to at most once per 2 minutes
+    if (now - lastAutoCheckTime < 2 * 60 * 1000) return;
+    lastAutoCheckTime = now;
+
+    if (isRunningDailyDistribution) return;
+
+    try {
+        const nowDate = new Date();
+        const pending = await PackageRequest.find({
+            status: 'approved',
+            incomeDistributed: { $ne: true }
+        }).select('_id updatedAt createdAt');
+
+        const dueRequests = pending.filter(r => {
+            const approvalTime = r.updatedAt || r.createdAt || nowDate;
+            const midnightDue = getNextMidnightIST(approvalTime);
+            return nowDate >= midnightDue;
+        });
+
+        if (dueRequests.length > 0) {
+            console.log(`⚡ [Self-Healing Auto-Trigger] Detected ${dueRequests.length} request(s) past midnight pending distribution. Running auto-distribution now...`);
+            isRunningDailyDistribution = true;
+            await distributeDailyReferralIncomes();
+        }
+    } catch (err) {
+        console.error('[Self-Healing Auto-Trigger Error]:', err.message);
+    } finally {
+        isRunningDailyDistribution = false;
+    }
+};
+
 // @desc    Distribute pending referral & level incomes for the day (Daily 12:00 AM Midnight Cron)
 // @route   GET /api/packages/cron/distribute-daily
 // @route   POST /api/packages/distribute-daily
@@ -293,6 +344,7 @@ const distributeDailyReferralIncomes = async (req, res) => {
     try {
         const isVercelCron = req?.headers && req.headers['x-vercel-cron'] === '1';
         const isAdmin = req?.user && req.user.role === 'admin';
+        const isManualAdmin = !!req?.user && isAdmin;
 
         if (!isVercelCron && !isAdmin && process.env.NODE_ENV === 'production' && req) {
             return res.status(401).json({ message: 'Unauthorized access' });
@@ -300,15 +352,25 @@ const distributeDailyReferralIncomes = async (req, res) => {
 
         console.log('⏰ [12:00 AM Daily Distribution] Starting daily referral & level income calculation...');
 
-        // 1. Find all approved package requests where income has not been distributed yet
+        const nowDate = new Date();
+        // 1. Find approved package requests where income has not been distributed yet
         const pendingRequests = await PackageRequest.find({
             status: 'approved',
             incomeDistributed: { $ne: true }
         }).populate('userId').populate('packageId');
 
+        // If manual admin run: process all pending. If automatic midnight cron: only process those due for midnight
+        const eligibleRequests = isManualAdmin 
+            ? pendingRequests 
+            : pendingRequests.filter(r => {
+                const approvalTime = r.updatedAt || r.createdAt || nowDate;
+                const midnightDue = getNextMidnightIST(approvalTime);
+                return nowDate >= midnightDue;
+            });
+
         let processedRequests = 0;
 
-        for (const reqDoc of pendingRequests) {
+        for (const reqDoc of eligibleRequests) {
             const buyer = reqDoc.userId;
             const pkg = reqDoc.packageId;
 
@@ -416,5 +478,6 @@ module.exports = {
     getNotifications,
     getPackageRequestSlip,
     distributeDailyReferralIncomes,
-    getPendingDistributionCount
+    getPendingDistributionCount,
+    autoTriggerDailyDistributionIfNeeded
 };

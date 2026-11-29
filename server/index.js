@@ -79,6 +79,11 @@ app.get('/api', (req, res) => {
 app.use('/api', async (req, res, next) => {
     try {
         await connectDB();
+        // Self-healing: check and distribute 12:00 AM daily referral incomes if past midnight
+        try {
+            const { autoTriggerDailyDistributionIfNeeded } = require('./controllers/packageController');
+            autoTriggerDailyDistributionIfNeeded().catch(e => console.error('Auto trigger error:', e.message));
+        } catch (_) {}
         next();
     } catch (err) {
         console.error('Database connection failed on request:', err.message);
