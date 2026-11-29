@@ -251,11 +251,8 @@ const distributeIncomes = async (sponsorIdOrCode, fromUserId, pkg, level, purcha
                 if (alreadyExists) {
                     console.log(`[Referral Payout] Income already exists for sponsor ${sponsor.userId || sponsor.name} from ${fromUserId} at level ${level}. Skipping duplicate.`);
                 } else {
-                    const isVisible = require('../utils/visibilityUtils').isIncomeVisibleNow();
-                    if (isVisible) {
-                        sponsor.referralIncome += refAmount;
-                        sponsor.totalIncome += refAmount;
-                    }
+                    sponsor.referralIncome = (sponsor.referralIncome || 0) + refAmount;
+                    sponsor.totalIncome = (sponsor.totalIncome || 0) + refAmount;
                     
                     await Income.create({
                         userId: sponsor._id, // Must be the sponsor's ObjectId!
@@ -263,12 +260,10 @@ const distributeIncomes = async (sponsorIdOrCode, fromUserId, pkg, level, purcha
                         amount: refAmount,
                         fromUser: fromUserId,
                         level: level,
-                        showToUser: isVisible
+                        showToUser: true
                     });
 
-                    if (isVisible) {
-                        await sponsor.save();
-                    }
+                    await sponsor.save();
                 }
             }
         }
