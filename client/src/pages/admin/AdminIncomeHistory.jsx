@@ -59,6 +59,8 @@ const AdminIncomeHistory = ({ defaultType = 'all' }) => {
     const [modalSearch, setModalSearch] = useState('');
     const [modalLevelFilter, setModalLevelFilter] = useState('all');
     const [modalStatusFilter, setModalStatusFilter] = useState('all');
+    const [modalStartDate, setModalStartDate] = useState('');
+    const [modalEndDate, setModalEndDate] = useState('');
 
     // Pagination
     const [currentPage, setCurrentPage] = useState(1);
@@ -269,6 +271,8 @@ const AdminIncomeHistory = ({ defaultType = 'all' }) => {
         setModalSearch('');
         setModalLevelFilter('all');
         setModalStatusFilter('all');
+        setModalStartDate('');
+        setModalEndDate('');
     };
 
     const hasActiveFilters = Boolean(
@@ -294,8 +298,9 @@ const AdminIncomeHistory = ({ defaultType = 'all' }) => {
     // CSV export
     const exportCSV = () => {
         if (viewMode === 'grouped') {
-            const headers = ['Recipient Name', 'Recipient ID', 'Unlocked/Max Level', 'Downlines', 'Entries', 'Referral (₹)', 'Level (₹)', 'ROI (₹)', 'Overall Total (₹)', 'Approved ON (₹)', 'Pending OFF (₹)'];
+            const headers = ['Latest Income Date', 'Recipient Name', 'Recipient ID', 'Unlocked/Max Level', 'Downlines', 'Entries', 'Referral (₹)', 'Level (₹)', 'ROI (₹)', 'Overall Total (₹)', 'Approved ON (₹)', 'Pending OFF (₹)'];
             const rows = groupedUsers.map(g => [
+                new Date(g.latestAt).toLocaleString('en-IN'),
                 g.user?.name || '-',
                 g.user?.userId || g.user?.referralCode || '-',
                 g.maxLevel ? `L${g.maxLevel}` : '-',
@@ -347,20 +352,33 @@ const AdminIncomeHistory = ({ defaultType = 'all' }) => {
 
     // Modal filtered entries & from-user grouped breakdown
     const modalData = useMemo(() => {
-        if (!activeUserGroup) return { filteredEntries: [], fromUserGroups: [], levelTotals: {} };
+        if (!activeUserGroup) return { filteredEntries: [], fromUserGroups: [], levelTotals: {}, dateScopedTotal: 0, filteredHiddenIds: [], filteredApprovedIds: [] };
+
+        // Apply modal date-range filter first so level pills & counts match selected dates
+        const startMs = modalStartDate ? new Date(`${modalStartDate}T00:00:00`).getTime() : null;
+        const endMs = modalEndDate ? new Date(`${modalEndDate}T23:59:59.999`).getTime() : null;
+        const dateScopedEntries = activeUserGroup.entries.filter(e => {
+            const t = new Date(e.createdAt).getTime();
+            if (startMs !== null && t < startMs) return false;
+            if (endMs !== null && t > endMs) return false;
+            return true;
+        });
 
         // Level totals for clickable pills
         const levelTotals = {};
-        for (const e of activeUserGroup.entries) {
+        let dateScopedTotal = 0;
+        for (const e of dateScopedEntries) {
+            const amt = Number(e.amount) || 0;
+            dateScopedTotal += amt;
             const lvlKey = e.level ? `L${e.level}` : 'ROI';
             if (!levelTotals[lvlKey]) levelTotals[lvlKey] = { amount: 0, count: 0, offCount: 0, levelNum: e.level || 0 };
-            levelTotals[lvlKey].amount += Number(e.amount) || 0;
+            levelTotals[lvlKey].amount += amt;
             levelTotals[lvlKey].count += 1;
             if (e.showToUser === false) levelTotals[lvlKey].offCount += 1;
         }
 
         const q = modalSearch.trim().toLowerCase();
-        const filteredEntries = activeUserGroup.entries.filter(e => {
+        const filteredEntries = dateScopedEntries.filter(e => {
             if (modalLevelFilter !== 'all') {
                 if (modalLevelFilter === '0') {
                     if (e.level) return false;
@@ -395,6 +413,7 @@ const AdminIncomeHistory = ({ defaultType = 'all' }) => {
                     approvedCount: 0,
                     hiddenCount: 0,
                     latestAt: e.createdAt,
+                    oldestAt: e.createdAt,
                 });
             }
             const fg = fMap.get(key);
@@ -403,11 +422,15 @@ const AdminIncomeHistory = ({ defaultType = 'all' }) => {
             if (e.showToUser === false) fg.hiddenCount += 1;
             else fg.approvedCount += 1;
             if (new Date(e.createdAt) > new Date(fg.latestAt)) fg.latestAt = e.createdAt;
+            if (new Date(e.createdAt) < new Date(fg.oldestAt)) fg.oldestAt = e.createdAt;
         }
         const fromUserGroups = Array.from(fMap.values()).sort((a, b) => (a.level || 99) - (b.level || 99) || b.totalAmount - a.totalAmount);
 
-        return { filteredEntries, fromUserGroups, levelTotals };
-    }, [activeUserGroup, modalSearch, modalLevelFilter, modalStatusFilter]);
+        const filteredHiddenIds = filteredEntries.filter(e => e.showToUser === false).map(e => e._id);
+        const filteredApprovedIds = filteredEntries.filter(e => e.showToUser !== false).map(e => e._id);
+
+        return { filteredEntries, fromUserGroups, levelTotals, dateScopedTotal, filteredHiddenIds, filteredApprovedIds };
+    }, [activeUserGroup, modalSearch, modalLevelFilter, modalStatusFilter, modalStartDate, modalEndDate]);
 
     return (
         <div className="space-y-6 pb-10">
@@ -721,6 +744,7 @@ const AdminIncomeHistory = ({ defaultType = 'all' }) => {
                                         />
                                     </th>
                                     <th className="px-4 py-4 text-xs font-bold uppercase text-gray-400">#</th>
+                                    <th className="px-4 py-4 text-xs font-bold uppercase text-gray-400">Income Date</th>
                                     <th className="px-4 py-4 text-xs font-bold uppercase text-gray-400">User</th>
                                     <th className="px-4 py-4 text-xs font-bold uppercase text-gray-400">Levels & Team</th>
                                     <th className="px-4 py-4 text-xs font-bold uppercase text-gray-400">Overall Income</th>
@@ -733,7 +757,7 @@ const AdminIncomeHistory = ({ defaultType = 'all' }) => {
                             <tbody className="divide-y divide-white/5">
                                 {loading ? (
                                     <tr>
-                                        <td colSpan="9" className="px-8 py-20 text-center text-gray-500">
+                                        <td colSpan="10" className="px-8 py-20 text-center text-gray-500">
                                             <div className="flex flex-col items-center gap-3">
                                                 <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
                                                 <span>Loading user income summaries...</span>
@@ -755,6 +779,17 @@ const AdminIncomeHistory = ({ defaultType = 'all' }) => {
                                             </td>
                                             <td className="px-4 py-4 text-[10px] text-gray-600 font-mono">
                                                 {(currentPage - 1) * ITEMS_PER_PAGE + idx + 1}
+                                            </td>
+                                            <td className="px-4 py-4">
+                                                <div className="flex flex-col">
+                                                    <span className="text-white text-xs font-medium">{new Date(g.latestAt).toLocaleDateString('en-IN')}</span>
+                                                    <span className="text-gray-500 text-[10px]">{new Date(g.latestAt).toLocaleTimeString('en-IN')}</span>
+                                                    {new Date(g.oldestAt).toLocaleDateString('en-IN') !== new Date(g.latestAt).toLocaleDateString('en-IN') && (
+                                                        <span className="text-gray-500 text-[10px]">
+                                                            From {new Date(g.oldestAt).toLocaleDateString('en-IN')}
+                                                        </span>
+                                                    )}
+                                                </div>
                                             </td>
                                             <td className="px-4 py-4">
                                                 <div className="flex flex-col">
@@ -839,7 +874,7 @@ const AdminIncomeHistory = ({ defaultType = 'all' }) => {
                                     );
                                 }) : (
                                     <tr>
-                                        <td colSpan="9" className="px-8 py-20 text-center text-gray-500">
+                                        <td colSpan="10" className="px-8 py-20 text-center text-gray-500">
                                             No user income records found for the selected filters.
                                         </td>
                                     </tr>
@@ -1053,22 +1088,22 @@ const AdminIncomeHistory = ({ defaultType = 'all' }) => {
                             </div>
 
                             <div className="flex items-center gap-2">
-                                {activeUserGroup.hiddenIds.length > 0 && (
+                                {modalData.filteredHiddenIds.length > 0 && (
                                     <button
-                                        onClick={() => handleBulkVisibility(true, activeUserGroup.hiddenIds)}
+                                        onClick={() => handleBulkVisibility(true, modalData.filteredHiddenIds)}
                                         disabled={bulkLoading}
                                         className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500 hover:bg-emerald-600 text-black text-xs font-bold rounded-xl transition-all disabled:opacity-50"
                                     >
-                                        <Eye size={13} /> Turn ON All Pending ({activeUserGroup.hiddenIds.length})
+                                        <Eye size={13} /> Turn ON {(modalStartDate || modalEndDate || modalLevelFilter !== 'all' || modalSearch) ? 'Filtered' : 'All'} Pending ({modalData.filteredHiddenIds.length})
                                     </button>
                                 )}
-                                {activeUserGroup.approvedIds.length > 0 && (
+                                {modalData.filteredApprovedIds.length > 0 && (
                                     <button
-                                        onClick={() => handleBulkVisibility(false, activeUserGroup.approvedIds)}
+                                        onClick={() => handleBulkVisibility(false, modalData.filteredApprovedIds)}
                                         disabled={bulkLoading}
                                         className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-xs font-bold rounded-xl transition-all disabled:opacity-50"
                                     >
-                                        <EyeOff size={13} /> Turn OFF All
+                                        <EyeOff size={13} /> Turn OFF {(modalStartDate || modalEndDate || modalLevelFilter !== 'all' || modalSearch) ? 'Filtered' : 'All'}
                                     </button>
                                 )}
                                 <button
@@ -1092,7 +1127,7 @@ const AdminIncomeHistory = ({ defaultType = 'all' }) => {
                                             : 'bg-white/5 text-gray-300 border-white/10 hover:border-white/30'
                                     }`}
                                 >
-                                    All Levels (₹{formatRupees(activeUserGroup.totalAmount)})
+                                    All Levels (₹{formatRupees(modalData.dateScopedTotal)})
                                 </button>
                                 {Object.entries(modalData.levelTotals)
                                     .sort((a, b) => a[1].levelNum - b[1].levelNum)
@@ -1162,6 +1197,40 @@ const AdminIncomeHistory = ({ defaultType = 'all' }) => {
                                     ))}
                                 </div>
                             </div>
+
+                            {/* Modal Datewise Filter Row */}
+                            <div className="flex flex-wrap items-center gap-3">
+                                <Filter size={13} className="text-gray-400 shrink-0" />
+                                <div className="flex items-center gap-1.5">
+                                    <label className="text-[10px] font-bold uppercase tracking-wider text-gray-400">From Date</label>
+                                    <input
+                                        type="date"
+                                        value={modalStartDate}
+                                        onChange={e => setModalStartDate(e.target.value)}
+                                        className="bg-white/5 border border-white/10 rounded-xl py-1.5 px-2.5 text-xs text-white outline-none focus:border-primary"
+                                    />
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                    <label className="text-[10px] font-bold uppercase tracking-wider text-gray-400">To Date</label>
+                                    <input
+                                        type="date"
+                                        value={modalEndDate}
+                                        onChange={e => setModalEndDate(e.target.value)}
+                                        className="bg-white/5 border border-white/10 rounded-xl py-1.5 px-2.5 text-xs text-white outline-none focus:border-primary"
+                                    />
+                                </div>
+                                {(modalStartDate || modalEndDate || modalSearch || modalLevelFilter !== 'all' || modalStatusFilter !== 'all') && (
+                                    <button
+                                        onClick={() => { setModalStartDate(''); setModalEndDate(''); setModalSearch(''); setModalLevelFilter('all'); setModalStatusFilter('all'); }}
+                                        className="text-[10px] font-bold text-red-400 hover:text-red-300 underline"
+                                    >
+                                        Clear Modal Filters
+                                    </button>
+                                )}
+                                <span className="ml-auto text-[11px] text-gray-400">
+                                    Showing Total: <span className="text-white font-bold">₹{formatRupees(modalData.filteredEntries.reduce((s, e) => s + (Number(e.amount) || 0), 0))}</span>
+                                </span>
+                            </div>
                         </div>
 
                         {/* Modal Scrollable Table */}
@@ -1171,6 +1240,7 @@ const AdminIncomeHistory = ({ defaultType = 'all' }) => {
                                     <thead className="sticky top-0 bg-[#161326] z-10 border-b border-white/10">
                                         <tr>
                                             <th className="px-5 py-3 text-[11px] font-bold uppercase text-gray-400">#</th>
+                                            <th className="px-5 py-3 text-[11px] font-bold uppercase text-gray-400">Income Date</th>
                                             <th className="px-5 py-3 text-[11px] font-bold uppercase text-gray-400">From User</th>
                                             <th className="px-5 py-3 text-[11px] font-bold uppercase text-gray-400">Type</th>
                                             <th className="px-5 py-3 text-[11px] font-bold uppercase text-gray-400 text-center">Level</th>
@@ -1186,6 +1256,15 @@ const AdminIncomeHistory = ({ defaultType = 'all' }) => {
                                             return (
                                                 <tr key={fg.key} className="hover:bg-white/[0.02]">
                                                     <td className="px-5 py-3 text-xs text-gray-500 font-mono">{i + 1}</td>
+                                                    <td className="px-5 py-3">
+                                                        <div className="flex flex-col">
+                                                            <span className="text-white text-xs">{new Date(fg.latestAt).toLocaleDateString('en-IN')}</span>
+                                                            <span className="text-gray-500 text-[10px]">{new Date(fg.latestAt).toLocaleTimeString('en-IN')}</span>
+                                                            {new Date(fg.oldestAt).toLocaleDateString('en-IN') !== new Date(fg.latestAt).toLocaleDateString('en-IN') && (
+                                                                <span className="text-gray-500 text-[10px]">From {new Date(fg.oldestAt).toLocaleDateString('en-IN')}</span>
+                                                            )}
+                                                        </div>
+                                                    </td>
                                                     <td className="px-5 py-3">
                                                         {fg.fromUser ? (
                                                             <div className="flex flex-col">
@@ -1251,7 +1330,7 @@ const AdminIncomeHistory = ({ defaultType = 'all' }) => {
                                             );
                                         }) : (
                                             <tr>
-                                                <td colSpan="7" className="px-8 py-12 text-center text-gray-500 text-xs">
+                                                <td colSpan="8" className="px-8 py-12 text-center text-gray-500 text-xs">
                                                     No matching entries found.
                                                 </td>
                                             </tr>
@@ -1276,8 +1355,11 @@ const AdminIncomeHistory = ({ defaultType = 'all' }) => {
                                             const isOn = e.showToUser !== false;
                                             return (
                                                 <tr key={e._id} className="hover:bg-white/[0.02]">
-                                                    <td className="px-5 py-3 text-xs text-gray-300">
-                                                        {new Date(e.createdAt).toLocaleDateString('en-IN')}
+                                                    <td className="px-5 py-3">
+                                                        <div className="flex flex-col">
+                                                            <span className="text-white text-xs">{new Date(e.createdAt).toLocaleDateString('en-IN')}</span>
+                                                            <span className="text-gray-500 text-[10px]">{new Date(e.createdAt).toLocaleTimeString('en-IN')}</span>
+                                                        </div>
                                                     </td>
                                                     <td className="px-5 py-3">
                                                         {e.fromUser ? (
