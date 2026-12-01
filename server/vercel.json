@@ -19,7 +19,7 @@
     },
     {
       "path": "/api/roi/distribute",
-      "schedule": "0 0 * * *"
+      "schedule": "35 18 * * *"
     }
   ]
 }

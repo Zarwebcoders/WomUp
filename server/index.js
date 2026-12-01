@@ -79,10 +79,12 @@ app.get('/api', (req, res) => {
 app.use('/api', async (req, res, next) => {
     try {
         await connectDB();
-        // Self-healing: check and distribute 12:00 AM daily referral incomes if past midnight
+        // Self-healing: check and distribute 12:00 AM daily referral incomes and due monthly ROI
         try {
             const { autoTriggerDailyDistributionIfNeeded } = require('./controllers/packageController');
+            const { autoTriggerMonthlyROIIfNeeded } = require('./controllers/roiController');
             autoTriggerDailyDistributionIfNeeded().catch(e => console.error('Auto trigger error:', e.message));
+            autoTriggerMonthlyROIIfNeeded().catch(e => console.error('ROI auto trigger error:', e.message));
         } catch (_) {}
         next();
     } catch (err) {
@@ -173,9 +175,11 @@ if (process.env.NODE_ENV !== 'test') {
         // 12:00 AM IST = 18:30 UTC
         if (utcHours === 18 && utcMinutes >= 30 && utcMinutes <= 32 && lastRunDate !== todayStr) {
             lastRunDate = todayStr;
-            console.log('⏰ [Scheduler] Running Daily 12:00 AM IST Referral & Level Income Distribution...');
+            console.log('⏰ [Scheduler] Running Daily 12:00 AM IST Referral, Level & ROI Distribution...');
             const { distributeDailyReferralIncomes } = require('./controllers/packageController');
+            const { distributeMonthlyROI } = require('./controllers/roiController');
             distributeDailyReferralIncomes().catch(err => console.error('Daily Distribution Scheduler Error:', err));
+            distributeMonthlyROI().catch(err => console.error('Daily ROI Scheduler Error:', err));
         }
     }, 60 * 1000);
 }

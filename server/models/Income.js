@@ -6,6 +6,8 @@ const incomeSchema = new mongoose.Schema({
     amount: { type: Number, required: true },
     fromUser: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     level: { type: Number },
+    packageRequestId: { type: mongoose.Schema.Types.ObjectId, ref: 'PackageRequest', index: true },
+    roiMonth: { type: Number },
     showToUser: { type: Boolean, default: true },
     createdAt: { type: Date, default: Date.now, index: true }
 });

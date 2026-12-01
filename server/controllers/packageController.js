@@ -154,10 +154,15 @@ const updateRequestStatus = async (req, res) => {
         const pkg = await Package.findById(request.packageId);
 
         user.packageId = request.packageId;
-        user.packageQuantity = request.quantity || 1;
+        // Sum all approved request quantities so repeat purchases accumulate instead of overwriting
+        const approvedRequests = await PackageRequest.find({ userId: user._id, status: 'approved' }).select('quantity');
+        const totalQty = approvedRequests.reduce((sum, r) => sum + (Number(r.quantity) || 1), 0);
+        user.packageQuantity = Math.max(totalQty, Number(request.quantity) || 1);
         user.packagePurchaseDate = new Date();
         user.isActive = true;
-        user.activatedAt = new Date();
+        if (!user.activatedAt) {
+            user.activatedAt = new Date();
+        }
         await user.save();
 
         // Option 2: Pure 12:00 AM Midnight Batch Distribution
