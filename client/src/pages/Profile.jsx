@@ -16,8 +16,10 @@ import {
     Check,
     Copy,
     UserCheck,
-    Users
+    Users,
+    UserPlus
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 
 const Profile = () => {
     const { user } = useAuth();
@@ -270,6 +272,27 @@ const Profile = () => {
                                     </button>
                                 </div>
                             )}
+                        </div>
+                    )}
+
+                    {/* Become Distributor Callout for Regular Users */}
+                    {profileData.role === 'user' && (
+                        <div className="glass-card p-6 md:p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-primary/20 bg-gradient-to-r from-card to-primary/10">
+                            <div className="flex items-center gap-4">
+                                <div className="p-3 rounded-xl bg-primary/20 text-primary-light">
+                                    <UserPlus size={22} />
+                                </div>
+                                <div>
+                                    <h3 className="text-lg font-bold text-white">Want to Become a Distributor?</h3>
+                                    <p className="text-xs text-gray-400">Apply to get your Distributor ID &amp; Password to refer members and earn team income.</p>
+                                </div>
+                            </div>
+                            <Link
+                                to="/become-distributor"
+                                className="px-5 py-2.5 bg-primary-gradient text-white font-bold rounded-xl text-xs uppercase tracking-wider shrink-0 shadow-lg shadow-primary/20"
+                            >
+                                Apply / View Status
+                            </Link>
                         </div>
                     )}
                 </div>

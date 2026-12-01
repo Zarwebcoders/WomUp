@@ -155,4 +155,148 @@ const getTeamByLevel = async (req, res) => {
     }
 };
 
-module.exports = { getTeamByLevel, getLevelEligibility };
+// @desc    Get full 10-level team list & nested network tree for any user (Admin only)
+// @route   GET /api/referral/admin/user/:id
+// @access  Private/Admin
+const getAdminUserTeam = async (req, res) => {
+    try {
+        const targetUser = await User.findById(req.params.id)
+            .select('name email userId mobile role isActive referralCode referredBy teamCount createdAt packageId packageQuantity unlockedLevelOverride totalIncome')
+            .populate('packageId', 'packageName price')
+            .lean();
+
+        if (!targetUser) {
+            return res.status(404).json({ message: 'User not found' });
+        }
+
+        const directCount = await countUserDirects(targetUser);
+        const overrideLevel = Number(targetUser.unlockedLevelOverride) || 0;
+        const maxUnlockedLevel = targetUser.role === 'admin' ? 10 : getMaxUnlockedLevel(directCount, overrideLevel);
+        const levelStatuses = getLevelStatusList(directCount, targetUser.role === 'admin', overrideLevel);
+
+        // Fetch all users once in memory for fast tree construction (eliminates N+1 queries)
+        const allUsers = await User.find({})
+            .select('name email userId mobile role isActive referralCode referredBy teamCount createdAt packageId packageQuantity totalIncome')
+            .populate('packageId', 'packageName price')
+            .sort({ createdAt: -1 })
+            .lean();
+
+        // Fetch incomes earned by targetUser grouped by fromUser
+        const targetIncomes = await Income.find({ userId: targetUser._id })
+            .select('fromUser amount incomeType showToUser')
+            .lean();
+        const incomeFromMap = {};
+        for (const inc of targetIncomes) {
+            if (!inc.fromUser) continue;
+            const fid = inc.fromUser.toString();
+            incomeFromMap[fid] = (incomeFromMap[fid] || 0) + (Number(inc.amount) || 0);
+        }
+
+        // Index children by sponsor key (supports referralCode, userId, _id)
+        const childrenBySponsor = {};
+        for (const u of allUsers) {
+            if (!u.referredBy) continue;
+            const key = u.referredBy.toString().toUpperCase();
+            if (!childrenBySponsor[key]) childrenBySponsor[key] = [];
+            childrenBySponsor[key].push(u);
+        }
+
+        const getChildrenFor = (node) => {
+            const seen = new Set();
+            const out = [];
+            const keys = [
+                node.referralCode?.toString().toUpperCase(),
+                node.userId?.toString().toUpperCase(),
+                node._id?.toString().toUpperCase()
+            ].filter(Boolean);
+
+            for (const k of keys) {
+                for (const c of (childrenBySponsor[k] || [])) {
+                    const cid = c._id.toString();
+                    if (!seen.has(cid) && cid !== node._id.toString()) {
+                        seen.add(cid);
+                        out.push(c);
+                    }
+                }
+            }
+            return out;
+        };
+
+        const team = [];
+        const visited = new Set([targetUser._id.toString()]);
+
+        const buildTree = (node, level) => {
+            if (level > 10) return [];
+            const rawChildren = getChildrenFor(node);
+            const childNodes = [];
+
+            for (const child of rawChildren) {
+                const cid = child._id.toString();
+                if (visited.has(cid)) continue;
+                visited.add(cid);
+
+                const incomeFromMember = Number((incomeFromMap[cid] || 0).toFixed(4));
+                const formatted = {
+                    _id: child._id,
+                    name: child.name,
+                    email: child.email,
+                    mobile: child.mobile,
+                    userId: child.userId,
+                    referralCode: child.referralCode,
+                    referredBy: child.referredBy,
+                    role: child.role,
+                    isActive: child.isActive,
+                    packageId: child.packageId,
+                    packageQuantity: child.packageQuantity || 1,
+                    teamCount: child.teamCount || 0,
+                    totalIncome: child.totalIncome || 0,
+                    createdAt: child.createdAt,
+                    level,
+                    incomeFromMember,
+                    children: []
+                };
+
+                team.push({
+                    ...formatted,
+                    childrenCount: 0 // updated below
+                });
+
+                formatted.children = buildTree(child, level + 1);
+                const teamEntry = team.find(t => t._id.toString() === cid);
+                if (teamEntry) teamEntry.childrenCount = formatted.children.length;
+
+                childNodes.push(formatted);
+            }
+            return childNodes;
+        };
+
+        const treeRoot = {
+            _id: targetUser._id,
+            name: targetUser.name,
+            userId: targetUser.userId,
+            referralCode: targetUser.referralCode,
+            role: targetUser.role,
+            isActive: targetUser.isActive,
+            packageId: targetUser.packageId,
+            packageQuantity: targetUser.packageQuantity || 1,
+            teamCount: targetUser.teamCount || 0,
+            level: 0,
+            children: buildTree(targetUser, 1)
+        };
+
+        res.json({
+            directCount,
+            maxUnlockedLevel,
+            unlockedLevelOverride: overrideLevel,
+            levelStatuses,
+            totalTeamMembers: team.length,
+            team,
+            tree: treeRoot
+        });
+    } catch (error) {
+        console.error('Admin User Team API Error:', error);
+        res.status(500).json({ message: 'Server Error' });
+    }
+};
+
+module.exports = { getTeamByLevel, getLevelEligibility, getAdminUserTeam };

@@ -38,6 +38,8 @@ import AdminRoiManagement from './pages/admin/AdminRoiManagement';
 import KycVerification from './pages/KycVerification';
 import AdminKycManagement from './pages/admin/AdminKycManagement';
 import AdminIncomeHistory from './pages/admin/AdminIncomeHistory';
+import BecomeDistributor from './pages/BecomeDistributor';
+import AdminDistributorRequests from './pages/admin/AdminDistributorRequests';
 
 function App() {
   return (
@@ -89,9 +91,11 @@ function App() {
               <Route path="roi-income" element={<ROIIncome />} />
               <Route path="level-income" element={<IncomePage type="level" />} />
               <Route path="referral-income" element={<IncomePage type="referral" />} />
+              <Route path="become-distributor" element={<BecomeDistributor />} />
 
               {/* Admin Only Routes */}
               <Route path="admin/package-requests" element={<AdminPackageRequests />} />
+              <Route path="admin/distributor-requests" element={<AdminDistributorRequests />} />
               <Route path="admin/roi-management" element={<AdminRoiManagement />} />
               <Route path="admin/users" element={<AdminUsers />} />
               <Route path="admin/users/:id" element={<AdminUserDetails />} />

@@ -16,7 +16,8 @@ import {
     History,
     Copy,
     Check,
-    User
+    User,
+    UserPlus
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import logo from '../../assets/logo.png';
@@ -52,6 +53,7 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
         { name: 'Packages', icon: Package, path: '/packages' },
         { name: 'Purchase History', icon: History, path: '/purchase-history' },
         { name: 'ROI Income', icon: CircleDollarSign, path: '/roi-income' },
+        { name: 'Become Distributor', icon: UserPlus, path: '/become-distributor' },
     ];
 
     const adminMenuItems = [
@@ -60,6 +62,7 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
         { name: 'ROI Management', icon: CircleDollarSign, path: '/admin/roi-management' },
         { name: 'User Management', icon: Users, path: '/admin/users' },
         { name: 'Package Requests', icon: ShieldCheck, path: '/admin/package-requests' },
+        { name: 'Distributor Requests', icon: UserPlus, path: '/admin/distributor-requests' },
         { name: 'KYC Management', icon: ShieldCheck, path: '/admin/kyc' },
         { name: 'Income History', icon: HandCoins, path: '/admin/income-history' },
         { name: 'Level Income History', icon: Layers, path: '/admin/level-income-history' },
@@ -67,7 +70,7 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
 
     let filteredUserMenuItems = userMenuItems;
     if (user?.role === 'distributer') {
-        filteredUserMenuItems = userMenuItems.filter(item => item.path !== '/packages' && item.path !== '/purchase-history');
+        filteredUserMenuItems = userMenuItems.filter(item => item.path !== '/packages' && item.path !== '/purchase-history' && item.path !== '/become-distributor');
     } else if (user?.role === 'user') {
         filteredUserMenuItems = userMenuItems.filter(item => item.path !== '/referral-link');
     }

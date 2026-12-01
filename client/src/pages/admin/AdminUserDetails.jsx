@@ -8,7 +8,7 @@ import {
     User, Mail, Phone, Lock, Calendar, Shield, 
     ArrowLeft, Users, Wallet, TrendingUp, CreditCard,
     Zap, Key, History, UserCheck, UserMinus,
-    Edit, Save, X
+    Edit, Save, X, GitBranch, List, Search, ChevronRight, ChevronDown, Package as PackageIcon, CheckCircle
 } from 'lucide-react';
 
 const AdminUserDetails = () => {
@@ -21,18 +21,40 @@ const AdminUserDetails = () => {
     const [isEditing, setIsEditing] = useState(false);
     const [formData, setFormData] = useState({});
 
+    // Team & Network Tree State
+    const [teamData, setTeamData] = useState(null);
+    const [teamLoading, setTeamLoading] = useState(true);
+    const [networkTab, setNetworkTab] = useState('list'); // 'list' | 'tree'
+    const [teamLevelFilter, setTeamLevelFilter] = useState('all');
+    const [teamSearch, setTeamSearch] = useState('');
+    const [expandedNodes, setExpandedNodes] = useState({});
+
     useEffect(() => {
         const fetchUserDetails = async () => {
+            setLoading(true);
+            setTeamLoading(true);
             try {
                 const config = {
                     headers: { Authorization: `Bearer ${adminUser.token}` }
                 };
-                const { data } = await axios.get(`${API_URL}/api/auth/users/${id}`, config);
-                setUser(data);
-                setLoading(false);
+                const [userRes, teamRes] = await Promise.all([
+                    axios.get(`${API_URL}/api/auth/users/${id}`, config),
+                    axios.get(`${API_URL}/api/referral/admin/user/${id}`, config).catch(() => ({ data: null }))
+                ]);
+                setUser(userRes.data);
+                setTeamData(teamRes.data);
+
+                // Default expand root and Level 1 nodes in tree view
+                if (teamRes.data?.tree) {
+                    const initialExpand = { [teamRes.data.tree._id]: true };
+                    (teamRes.data.tree.children || []).forEach(c => { initialExpand[c._id] = true; });
+                    setExpandedNodes(initialExpand);
+                }
             } catch (err) {
                 console.error(err);
+            } finally {
                 setLoading(false);
+                setTeamLoading(false);
             }
         };
         fetchUserDetails();
@@ -537,6 +559,300 @@ const AdminUserDetails = () => {
                     </div>
                 </div>
             </div>
+
+            {/* Team Details & Network Tree Section */}
+            <div className="space-y-6">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div className="flex items-center space-x-3">
+                        <div className="h-8 w-1 bg-primary rounded-full"></div>
+                        <div>
+                            <h3 className="text-2xl font-bold text-white font-cormorant tracking-wide">
+                                Team Details & Network Tree
+                            </h3>
+                            <p className="text-xs text-gray-400">
+                                {teamData
+                                    ? `${teamData.totalTeamMembers || 0} member(s) across 10 levels • ${teamData.directCount || 0} direct active pkg(s) • Unlocked up to Level ${teamData.maxUnlockedLevel || 0}${teamData.unlockedLevelOverride > 0 ? ` (Admin Override: L${teamData.unlockedLevelOverride})` : ''}`
+                                    : 'Loading team hierarchy...'}
+                            </p>
+                        </div>
+                    </div>
+
+                    <div className="flex items-center bg-white/5 border border-white/10 rounded-xl p-1 gap-1">
+                        <button
+                            onClick={() => setNetworkTab('list')}
+                            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition-all ${
+                                networkTab === 'list' ? 'bg-primary text-white shadow-lg shadow-primary/20' : 'text-gray-400 hover:text-white'
+                            }`}
+                        >
+                            <List size={14} /> Team Details ({teamData?.team?.length || 0})
+                        </button>
+                        <button
+                            onClick={() => setNetworkTab('tree')}
+                            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition-all ${
+                                networkTab === 'tree' ? 'bg-primary text-white shadow-lg shadow-primary/20' : 'text-gray-400 hover:text-white'
+                            }`}
+                        >
+                            <GitBranch size={14} /> Network Tree
+                        </button>
+                    </div>
+                </div>
+
+                {/* Level Unlock Status Pills */}
+                {teamData?.levelStatuses && (
+                    <div className="grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-10 gap-2">
+                        {teamData.levelStatuses.map(ls => (
+                            <div
+                                key={ls.level}
+                                className={`px-3 py-2 rounded-xl border text-center text-xs font-bold flex items-center justify-center gap-1.5 ${
+                                    ls.isUnlocked
+                                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
+                                        : 'bg-white/5 border-white/10 text-gray-500'
+                                }`}
+                            >
+                                {ls.isUnlocked ? <CheckCircle size={12} /> : <Lock size={11} className="text-yellow-500" />}
+                                <span>L{ls.level}</span>
+                            </div>
+                        ))}
+                    </div>
+                )}
+
+                {teamLoading ? (
+                    <div className="glass-card p-12 text-center text-gray-400 text-sm">Loading team & tree...</div>
+                ) : networkTab === 'list' ? (
+                    <div className="glass-card overflow-hidden">
+                        <div className="p-4 border-b border-white/10 flex flex-wrap items-center gap-3 justify-between">
+                            <div className="relative flex-1 min-w-[220px] max-w-md">
+                                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" size={16} />
+                                <input
+                                    type="text"
+                                    placeholder="Search downline by name, ID, email, mobile..."
+                                    value={teamSearch}
+                                    onChange={(e) => setTeamSearch(e.target.value)}
+                                    className="w-full bg-white/5 border border-white/10 rounded-xl py-2.5 pl-9 pr-4 text-xs text-white outline-none focus:border-primary"
+                                />
+                            </div>
+                            <select
+                                value={teamLevelFilter}
+                                onChange={(e) => setTeamLevelFilter(e.target.value)}
+                                className="bg-[#161326] border border-white/10 rounded-xl py-2.5 px-3 text-xs text-white outline-none focus:border-primary"
+                            >
+                                <option value="all">All Levels (1–10)</option>
+                                {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(lvl => (
+                                    <option key={lvl} value={String(lvl)}>Level {lvl}</option>
+                                ))}
+                            </select>
+                        </div>
+                        <div className="overflow-x-auto">
+                            {(() => {
+                                const q = teamSearch.trim().toLowerCase();
+                                const filteredTeam = (teamData?.team || []).filter(m => {
+                                    if (teamLevelFilter !== 'all' && String(m.level) !== teamLevelFilter) return false;
+                                    if (q) {
+                                        const match =
+                                            (m.name || '').toLowerCase().includes(q) ||
+                                            (m.userId || m.referralCode || '').toLowerCase().includes(q) ||
+                                            (m.email || '').toLowerCase().includes(q) ||
+                                            (m.mobile || '').toLowerCase().includes(q);
+                                        if (!match) return false;
+                                    }
+                                    return true;
+                                });
+                                return (
+                                    <table className="w-full text-left border-collapse">
+                                        <thead>
+                                            <tr className="bg-white/5 border-b border-white/10 text-[11px] uppercase text-gray-400">
+                                                <th className="px-4 py-3.5">Member</th>
+                                                <th className="px-4 py-3.5">Role & Sponsor</th>
+                                                <th className="px-4 py-3.5 text-center">Level</th>
+                                                <th className="px-4 py-3.5">Package</th>
+                                                <th className="px-4 py-3.5">Income Earned</th>
+                                                <th className="px-4 py-3.5">Join Date</th>
+                                                <th className="px-4 py-3.5 text-center">Status</th>
+                                                <th className="px-4 py-3.5 text-center">Action</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-white/5 text-xs">
+                                            {filteredTeam.length > 0 ? filteredTeam.map(m => (
+                                                <tr key={m._id} className="hover:bg-white/[0.02]">
+                                                    <td className="px-4 py-3.5">
+                                                        <div className="flex flex-col">
+                                                            <span className="text-white font-semibold">{m.name}</span>
+                                                            <span className="text-primary-light font-mono text-[10px] font-bold uppercase">{m.userId || m.referralCode}</span>
+                                                        </div>
+                                                    </td>
+                                                    <td className="px-4 py-3.5">
+                                                        <div className="flex flex-col">
+                                                            <span className="text-gray-300 uppercase text-[10px] font-bold">{m.role}</span>
+                                                            <span className="text-gray-500 text-[10px]">Sponsor: {m.referredBy || 'Root'}</span>
+                                                        </div>
+                                                    </td>
+                                                    <td className="px-4 py-3.5 text-center">
+                                                        <span className="px-2 py-0.5 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-400 font-bold text-[10px]">
+                                                            L{m.level}
+                                                        </span>
+                                                    </td>
+                                                    <td className="px-4 py-3.5">
+                                                        {m.packageId ? (
+                                                            <div className="flex items-center gap-1.5 text-white">
+                                                                <PackageIcon size={13} className="text-primary shrink-0" />
+                                                                <span>{m.packageId.packageName}{(m.packageQuantity || 1) > 1 ? ` (x${m.packageQuantity})` : ''}</span>
+                                                            </div>
+                                                        ) : (
+                                                            <span className="text-gray-500 italic">No Package</span>
+                                                        )}
+                                                    </td>
+                                                    <td className="px-4 py-3.5 font-space font-bold text-emerald-400">
+                                                        ₹{(m.incomeFromMember || 0).toLocaleString('en-IN', { maximumFractionDigits: 4 })}
+                                                    </td>
+                                                    <td className="px-4 py-3.5 text-gray-400">
+                                                        {new Date(m.createdAt).toLocaleDateString('en-IN')}
+                                                    </td>
+                                                    <td className="px-4 py-3.5 text-center">
+                                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${m.isActive ? 'bg-emerald-500/10 text-emerald-400' : 'bg-red-500/10 text-red-400'}`}>
+                                                            {m.isActive ? 'Active' : 'Inactive'}
+                                                        </span>
+                                                    </td>
+                                                    <td className="px-4 py-3.5 text-center">
+                                                        <button
+                                                            onClick={() => navigate(`/admin/users/${m._id}`)}
+                                                            className="px-2.5 py-1 rounded-lg bg-primary/20 hover:bg-primary/40 text-primary-light text-[11px] font-bold transition-all"
+                                                        >
+                                                            Inspect
+                                                        </button>
+                                                    </td>
+                                                </tr>
+                                            )) : (
+                                                <tr>
+                                                    <td colSpan="8" className="px-6 py-12 text-center text-gray-500">
+                                                        No team members found for this filter.
+                                                    </td>
+                                                </tr>
+                                            )}
+                                        </tbody>
+                                    </table>
+                                );
+                            })()}
+                        </div>
+                    </div>
+                ) : (
+                    <div className="glass-card p-6 space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
+                            <p className="text-xs text-gray-400">
+                                Interactive multi-level downline tree (click node arrow to expand/collapse, or click Inspect to open user details).
+                            </p>
+                            <div className="flex items-center gap-2">
+                                <button
+                                    onClick={() => {
+                                        const all = {};
+                                        const collect = (n) => {
+                                            if (!n) return;
+                                            all[n._id] = true;
+                                            (n.children || []).forEach(collect);
+                                        };
+                                        collect(teamData?.tree);
+                                        setExpandedNodes(all);
+                                    }}
+                                    className="px-3 py-1.5 bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg text-xs font-bold text-white"
+                                >
+                                    Expand All
+                                </button>
+                                <button
+                                    onClick={() => setExpandedNodes(teamData?.tree ? { [teamData.tree._id]: true } : {})}
+                                    className="px-3 py-1.5 bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg text-xs font-bold text-gray-400 hover:text-white"
+                                >
+                                    Collapse All
+                                </button>
+                            </div>
+                        </div>
+
+                        <div className="overflow-x-auto pb-2">
+                            {teamData?.tree ? (
+                                <TreeNode
+                                    node={teamData.tree}
+                                    expandedNodes={expandedNodes}
+                                    toggleNode={(nid) => setExpandedNodes(prev => ({ ...prev, [nid]: !prev[nid] }))}
+                                    onInspect={(nid) => navigate(`/admin/users/${nid}`)}
+                                />
+                            ) : (
+                                <p className="text-center text-gray-500 py-8">No tree data available.</p>
+                            )}
+                        </div>
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+};
+
+const TreeNode = ({ node, expandedNodes, toggleNode, onInspect }) => {
+    const hasChildren = node.children && node.children.length > 0;
+    const isExpanded = !!expandedNodes[node._id];
+
+    return (
+        <div className="select-none">
+            <div className={`flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl border transition-all mb-2 ${
+                node.level === 0
+                    ? 'bg-primary/15 border-primary/40'
+                    : 'bg-white/[0.03] border-white/10 hover:border-white/25'
+            }`}>
+                <div className="flex items-center gap-2.5 min-w-0">
+                    {hasChildren ? (
+                        <button
+                            onClick={() => toggleNode(node._id)}
+                            className="p-1 rounded-lg bg-white/10 hover:bg-white/20 text-white shrink-0"
+                        >
+                            {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                        </button>
+                    ) : (
+                        <span className="w-6 h-6 flex items-center justify-center text-gray-600 text-xs shrink-0">•</span>
+                    )}
+
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                        node.level === 0 ? 'bg-primary text-white' : 'bg-blue-500/15 text-blue-400 border border-blue-500/30'
+                    }`}>
+                        {node.level === 0 ? 'ROOT' : `L${node.level}`}
+                    </span>
+
+                    <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-white text-xs font-bold truncate">{node.name}</span>
+                            <span className="text-primary-light font-mono text-[10px] font-bold uppercase">{node.userId || node.referralCode}</span>
+                            <span className="px-1.5 py-0.5 rounded bg-white/5 text-[9px] uppercase text-gray-400 font-bold">{node.role}</span>
+                            <span className={`w-2 h-2 rounded-full ${node.isActive ? 'bg-emerald-400' : 'bg-red-400'}`} title={node.isActive ? 'Active' : 'Inactive'}></span>
+                        </div>
+                        <div className="text-[10px] text-gray-400 flex flex-wrap gap-2 mt-0.5">
+                            <span>{node.packageId ? `${node.packageId.packageName}${(node.packageQuantity || 1) > 1 ? ` (x${node.packageQuantity})` : ''}` : 'No Package'}</span>
+                            <span>• Directs: {node.children?.length || 0}</span>
+                            {node.level > 0 && node.incomeFromMember > 0 && (
+                                <span className="text-emerald-400 font-bold">• Earned: ₹{node.incomeFromMember.toLocaleString('en-IN')}</span>
+                            )}
+                        </div>
+                    </div>
+                </div>
+
+                {node.level > 0 && (
+                    <button
+                        onClick={() => onInspect(node._id)}
+                        className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-primary/30 border border-white/10 text-[10px] font-bold text-gray-300 hover:text-white shrink-0"
+                    >
+                        Inspect
+                    </button>
+                )}
+            </div>
+
+            {hasChildren && isExpanded && (
+                <div className="ml-5 md:ml-8 pl-4 border-l border-white/15 space-y-1">
+                    {node.children.map(child => (
+                        <TreeNode
+                            key={child._id}
+                            node={child}
+                            expandedNodes={expandedNodes}
+                            toggleNode={toggleNode}
+                            onInspect={onInspect}
+                        />
+                    ))}
+                </div>
+            )}
         </div>
     );
 };

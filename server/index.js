@@ -101,6 +101,7 @@ app.use('/api/leads', require('./routes/leadRoutes'));
 app.use('/api/auth', require('./routes/authRoutes'));
 app.use('/api/packages', require('./routes/packageRoutes'));
 app.use('/api/kyc', require('./routes/kycRoutes'));
+app.use('/api/distributor-requests', require('./routes/distributorRoutes'));
 
 // Define other routes
 const dashboardRoutes = express.Router();
@@ -110,6 +111,7 @@ app.use('/api/dashboard', dashboardRoutes);
 const referralRoutes = express.Router();
 referralRoutes.get('/eligibility', require('./middleware/authMiddleware').protect, require('./controllers/referralController').getLevelEligibility);
 referralRoutes.get('/team/:level', require('./middleware/authMiddleware').protect, require('./controllers/referralController').getTeamByLevel);
+referralRoutes.get('/admin/user/:id', require('./middleware/authMiddleware').protect, require('./middleware/authMiddleware').admin, require('./controllers/referralController').getAdminUserTeam);
 app.use('/api/referral', referralRoutes);
 
 const incomeRoutes = express.Router();
