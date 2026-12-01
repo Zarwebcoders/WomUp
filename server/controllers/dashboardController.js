@@ -236,7 +236,7 @@ const getDashboardSummary = async (req, res) => {
             (async () => {
                 console.time('Q2: user_recent_activities');
                 // .lean() avoids Mongoose document hydration overhead
-                const res = await Income.find({ userId: req.user._id })
+                const res = await Income.find({ userId: req.user._id, showToUser: { $ne: false } })
                     .sort({ createdAt: -1 })
                     .limit(5)
                     .populate('fromUser', 'name')
@@ -250,6 +250,7 @@ const getDashboardSummary = async (req, res) => {
                     {
                         $match: {
                             userId: userObjectId,
+                            showToUser: { $ne: false },
                             createdAt: { $gte: startDate }
                         }
                     },

@@ -114,6 +114,7 @@ app.use('/api/referral', referralRoutes);
 
 const incomeRoutes = express.Router();
 incomeRoutes.get('/admin/all', require('./middleware/authMiddleware').protect, require('./middleware/authMiddleware').admin, require('./controllers/incomeController').getAllIncomeLogs);
+incomeRoutes.patch('/admin/bulk-visibility', require('./middleware/authMiddleware').protect, require('./middleware/authMiddleware').admin, require('./controllers/incomeController').bulkToggleIncomeVisibility);
 incomeRoutes.patch('/admin/toggle-visibility/:id', require('./middleware/authMiddleware').protect, require('./middleware/authMiddleware').admin, require('./controllers/incomeController').toggleIncomeVisibility);
 incomeRoutes.get('/cron/reveal', require('./controllers/incomeController').revealHiddenIncomes);
 incomeRoutes.get('/:type', require('./middleware/authMiddleware').protect, require('./controllers/incomeController').getIncomeLogs);

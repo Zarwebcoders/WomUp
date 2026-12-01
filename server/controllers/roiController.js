@@ -268,11 +268,8 @@ const distributeLevelIncomeFromROI = async (
             if (levelPercentage > 0) {
                 const levelIncomeAmount = Number(((roiAmount * levelPercentage) / 100).toFixed(4));
 
-                await User.updateOne(
-                    { _id: sponsor._id },
-                    { $inc: { levelIncome: levelIncomeAmount, totalIncome: levelIncomeAmount } }
-                );
-
+                // Level income stays OFF (showToUser: false) by default until Admin turns it ON.
+                // Balance (sponsor.levelIncome / sponsor.totalIncome) is credited when Admin turns it ON.
                 await Income.create({
                     userId: sponsor._id,
                     incomeType: 'level',
@@ -281,7 +278,7 @@ const distributeLevelIncomeFromROI = async (
                     level: level,
                     packageRequestId: packageRequestId || undefined,
                     roiMonth: roiMonth || undefined,
-                    showToUser: true
+                    showToUser: false
                 });
             }
         }

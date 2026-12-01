@@ -97,6 +97,7 @@ function App() {
               <Route path="admin/users/:id" element={<AdminUserDetails />} />
               <Route path="admin/kyc" element={<AdminKycManagement />} />
               <Route path="admin/income-history" element={<AdminIncomeHistory />} />
+              <Route path="admin/level-income-history" element={<AdminIncomeHistory defaultType="level" />} />
             </Route>
 
             {/* Catch all fallback */}

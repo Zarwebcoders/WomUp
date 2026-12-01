@@ -129,7 +129,9 @@ const IncomePage = ({ type, title, description }) => {
                                         </div>
                                     </td>
                                     <td className="px-8 py-4">
-                                        <span className="px-3 py-1 bg-success/10 text-success rounded-full text-[10px] font-bold uppercase">Credited</span>
+                                        <span className="px-3 py-1 bg-success/10 text-success rounded-full text-[10px] font-bold uppercase">
+                                            {type === 'level' ? 'Approved' : 'Credited'}
+                                        </span>
                                     </td>
                                 </tr>
                             )) : (
