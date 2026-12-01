@@ -52,7 +52,8 @@ const AdminUserDetails = () => {
             referralIncome: user.referralIncome || 0,
             levelIncome: user.levelIncome || 0,
             roiIncome: user.roiIncome || 0,
-            teamCount: user.teamCount || 0
+            teamCount: user.teamCount || 0,
+            unlockedLevelOverride: user.unlockedLevelOverride || 0
         });
         setIsEditing(true);
     };
@@ -223,6 +224,17 @@ const AdminUserDetails = () => {
                                     type="number"
                                     value={formData.teamCount || 0}
                                     onChange={(e) => setFormData({ ...formData, teamCount: e.target.value })}
+                                    className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-primary transition-all duration-300"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs text-gray-400 mb-1.5 font-bold uppercase">Unlocked Levels Override (0 = Auto, 1–10)</label>
+                                <input
+                                    type="number"
+                                    min="0"
+                                    max="10"
+                                    value={formData.unlockedLevelOverride || 0}
+                                    onChange={(e) => setFormData({ ...formData, unlockedLevelOverride: e.target.value })}
                                     className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-primary transition-all duration-300"
                                 />
                             </div>

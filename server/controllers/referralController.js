@@ -36,13 +36,15 @@ const buildLevelMap = async (currentUser, currentLevel, levelMap, maxLevel = 10)
 const getLevelEligibility = async (req, res) => {
     try {
         const isAdmin = req.user.role === 'admin';
+        const overrideLevel = Number(req.user.unlockedLevelOverride) || 0;
         const directCount = await countUserDirects(req.user);
-        const maxUnlockedLevel = isAdmin ? 10 : getMaxUnlockedLevel(directCount);
-        const levelStatuses = getLevelStatusList(directCount, isAdmin);
+        const maxUnlockedLevel = isAdmin ? 10 : getMaxUnlockedLevel(directCount, overrideLevel);
+        const levelStatuses = getLevelStatusList(directCount, isAdmin, overrideLevel);
 
         res.json({
             directCount,
             maxUnlockedLevel,
+            unlockedLevelOverride: overrideLevel,
             levels: levelStatuses
         });
     } catch (error) {
@@ -60,15 +62,16 @@ const getTeamByLevel = async (req, res) => {
         const { search } = req.query;
 
         const isAdmin = req.user.role === 'admin';
+        const overrideLevel = Number(req.user.unlockedLevelOverride) || 0;
         const directCount = await countUserDirects(req.user);
-        const maxUnlockedLevel = isAdmin ? 10 : getMaxUnlockedLevel(directCount);
-        const levelStatuses = getLevelStatusList(directCount, isAdmin);
+        const maxUnlockedLevel = isAdmin ? 10 : getMaxUnlockedLevel(directCount, overrideLevel);
+        const levelStatuses = getLevelStatusList(directCount, isAdmin, overrideLevel);
 
         // Check if a specific level was requested and if it is locked
         if (levelParam !== 'all') {
             const targetLevel = parseInt(levelParam, 10) || 1;
             const requiredDirects = getRequiredDirectsForLevel(targetLevel);
-            const isLocked = !isLevelUnlocked(targetLevel, directCount, isAdmin);
+            const isLocked = !isLevelUnlocked(targetLevel, directCount, isAdmin, overrideLevel);
 
             if (isLocked) {
                 return res.json({

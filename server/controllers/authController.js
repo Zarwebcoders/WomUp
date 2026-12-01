@@ -237,7 +237,7 @@ const getUserProfile = async (req, res) => {
         .select(
             '_id name email mobile userId referralCode referredBy role isActive ' +
             'activatedAt expiresAt createdAt packageId packageQuantity ' +
-            'totalIncome roiIncome referralIncome levelIncome teamCount monthlyRoiAmount '
+            'totalIncome roiIncome referralIncome levelIncome teamCount monthlyRoiAmount unlockedLevelOverride '
             // kyc.* is intentionally NOT selected — images are served via /api/kyc/images
         )
         .populate('packageId', 'packageName price')
@@ -467,7 +467,8 @@ const updateUserDetails = async (req, res) => {
             referralIncome,
             levelIncome,
             roiIncome,
-            teamCount
+            teamCount,
+            unlockedLevelOverride
         } = req.body;
 
         const user = await User.findById(req.params.id).select('+password +plainPassword');
@@ -492,6 +493,9 @@ const updateUserDetails = async (req, res) => {
         if (levelIncome !== undefined) user.levelIncome = Number(levelIncome);
         if (roiIncome !== undefined) user.roiIncome = Number(roiIncome);
         if (teamCount !== undefined) user.teamCount = Number(teamCount);
+        if (unlockedLevelOverride !== undefined) {
+            user.unlockedLevelOverride = Math.min(10, Math.max(0, Number(unlockedLevelOverride) || 0));
+        }
 
         if (plainPassword !== undefined && plainPassword.trim() !== '') {
             user.plainPassword = plainPassword;

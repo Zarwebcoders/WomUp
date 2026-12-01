@@ -227,7 +227,7 @@ const distributeIncomes = async (sponsorIdOrCode, fromUserId, pkg, level, purcha
         // L7 & L8: 4 direct compulsory
         // L9 & L10: 5 direct compulsory
         const directCount = await countUserDirects(sponsor);
-        const isQualified = isLevelUnlocked(level, directCount, sponsor.role === 'admin');
+        const isQualified = isLevelUnlocked(level, directCount, sponsor.role === 'admin', sponsor.unlockedLevelOverride || 0);
 
         if (!isQualified) {
             const required = getRequiredDirectsForLevel(level);

@@ -20,6 +20,7 @@ const userSchema = new mongoose.Schema({
     role: { type: String, enum: ['user', 'admin', 'distributer'], default: 'user', index: true },
     packagePurchaseDate: { type: Date },
     monthlyRoiAmount: { type: Number, default: 0 },
+    unlockedLevelOverride: { type: Number, default: 0, min: 0, max: 10 },
     isActive: { type: Boolean, default: false },
     activatedAt: { type: Date },
     expiresAt: { type: Date },

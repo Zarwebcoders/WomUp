@@ -257,7 +257,7 @@ const distributeLevelIncomeFromROI = async (
 
     if (sponsor.isActive || sponsor.role === 'distributer') {
         const directCount = await countUserDirects(sponsor);
-        const isQualified = isLevelUnlocked(level, directCount, sponsor.role === 'admin');
+        const isQualified = isLevelUnlocked(level, directCount, sponsor.role === 'admin', sponsor.unlockedLevelOverride || 0);
 
         if (!isQualified) {
             const required = getRequiredDirectsForLevel(level);

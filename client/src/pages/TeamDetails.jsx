@@ -64,7 +64,7 @@ const TeamDetails = () => {
     }, [activeLevel, user.token, searchTerm]);
 
     const activeReqDirects = activeLevel !== 'all' ? getRequiredDirects(activeLevel) : 0;
-    const isCurrentLevelLocked = !isAdmin && activeLevel !== 'all' && directCount < activeReqDirects;
+    const isCurrentLevelLocked = !isAdmin && activeLevel !== 'all' && activeLevel > maxUnlockedLevel;
 
     return (
         <motion.div
@@ -101,11 +101,11 @@ const TeamDetails = () => {
                         {/* Quick Condition Pills */}
                         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[11px]">
                             {[
-                                { lvls: 'L1 & L2', req: 1, open: directCount >= 1 },
-                                { lvls: 'L3 & L4', req: 2, open: directCount >= 2 },
-                                { lvls: 'L5 & L6', req: 3, open: directCount >= 3 },
-                                { lvls: 'L7 & L8', req: 4, open: directCount >= 4 },
-                                { lvls: 'L9 & L10', req: 5, open: directCount >= 5 },
+                                { lvls: 'L1 & L2', req: 1, open: maxUnlockedLevel >= 2 },
+                                { lvls: 'L3 & L4', req: 2, open: maxUnlockedLevel >= 4 },
+                                { lvls: 'L5 & L6', req: 3, open: maxUnlockedLevel >= 6 },
+                                { lvls: 'L7 & L8', req: 4, open: maxUnlockedLevel >= 8 },
+                                { lvls: 'L9 & L10', req: 5, open: maxUnlockedLevel >= 10 },
                             ].map((rule, idx) => (
                                 <div
                                     key={idx}
@@ -150,7 +150,7 @@ const TeamDetails = () => {
                                 <option value="all">All Unlocked Levels</option>
                                 {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((level) => {
                                     const req = getRequiredDirects(level);
-                                    const locked = !isAdmin && directCount < req;
+                                    const locked = !isAdmin && level > maxUnlockedLevel;
                                     return (
                                         <option key={level} value={level}>
                                             Level {level} {locked ? `🔒 (${req} Direct Any User's Active Package Compulsory)` : '✓ Open'}

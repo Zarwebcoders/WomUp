@@ -19,19 +19,21 @@ const getRequiredDirectsForLevel = (level) => {
     return 5;
 };
 
-const getMaxUnlockedLevel = (directCount) => {
+const getMaxUnlockedLevel = (directCount, overrideLevel = 0) => {
     const count = Number(directCount) || 0;
-    if (count >= 5) return 10;
-    if (count === 4) return 8;
-    if (count === 3) return 6;
-    if (count === 2) return 4;
-    if (count === 1) return 2;
-    return 0; // 0 directs = no levels unlocked
+    let baseMax = 0;
+    if (count >= 5) baseMax = 10;
+    else if (count === 4) baseMax = 8;
+    else if (count === 3) baseMax = 6;
+    else if (count === 2) baseMax = 4;
+    else if (count === 1) baseMax = 2;
+    return Math.min(10, Math.max(baseMax, Number(overrideLevel) || 0));
 };
 
-const isLevelUnlocked = (level, directCount, isAdmin = false) => {
+const isLevelUnlocked = (level, directCount, isAdmin = false, overrideLevel = 0) => {
     if (isAdmin) return true;
     const lvl = parseInt(level, 10);
+    if ((Number(overrideLevel) || 0) >= lvl) return true;
     const required = getRequiredDirectsForLevel(lvl);
     return (Number(directCount) || 0) >= required;
 };
@@ -57,11 +59,11 @@ const countUserDirects = async (user) => {
     return directs.reduce((sum, d) => sum + (Math.max(1, Number(d.packageQuantity) || 1)), 0);
 };
 
-const getLevelStatusList = (directCount, isAdmin = false) => {
+const getLevelStatusList = (directCount, isAdmin = false, overrideLevel = 0) => {
     const list = [];
     for (let lvl = 1; lvl <= 10; lvl++) {
         const required = getRequiredDirectsForLevel(lvl);
-        const unlocked = isLevelUnlocked(lvl, directCount, isAdmin);
+        const unlocked = isLevelUnlocked(lvl, directCount, isAdmin, overrideLevel);
         list.push({
             level: lvl,
             requiredDirects: required,

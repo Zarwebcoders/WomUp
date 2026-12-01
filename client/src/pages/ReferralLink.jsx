@@ -63,6 +63,7 @@ const ReferralLink = () => {
     };
 
     const directCount = eligibility?.directCount ?? 0;
+    const maxUnlockedLevel = eligibility?.maxUnlockedLevel ?? 0;
 
     return (
         <motion.div 
@@ -175,7 +176,7 @@ const ReferralLink = () => {
                                 </thead>
                                 <tbody className="divide-y divide-white/5">
                                     {LEVEL_RULES.map((row, i) => {
-                                        const isOpen = isAdmin || directCount >= row.req;
+                                        const isOpen = isAdmin || row.num <= maxUnlockedLevel || directCount >= row.req;
                                         return (
                                             <tr key={i} className="hover:bg-white/5 transition-colors group">
                                                 <td className={`py-3.5 font-bold ${row.color}`}>{row.level}</td>

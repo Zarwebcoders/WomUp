@@ -11,7 +11,7 @@ const protect = async (req, res, next) => {
             // Select only the fields needed by middleware and controllers.
             // Explicitly excluding: password, plainPassword, kyc (large sub-document), __v
             req.user = await User.findById(decoded.id)
-                .select('_id name email userId role referralCode teamCount totalIncome roiIncome referralIncome levelIncome isActive activatedAt expiresAt packageId monthlyRoiAmount')
+                .select('_id name email userId role referralCode teamCount totalIncome roiIncome referralIncome levelIncome isActive activatedAt expiresAt packageId monthlyRoiAmount unlockedLevelOverride')
                 .lean();
             
             if (!req.user) {
