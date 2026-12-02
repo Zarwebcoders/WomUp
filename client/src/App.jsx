@@ -40,6 +40,7 @@ import AdminKycManagement from './pages/admin/AdminKycManagement';
 import AdminIncomeHistory from './pages/admin/AdminIncomeHistory';
 import BecomeDistributor from './pages/BecomeDistributor';
 import AdminDistributorRequests from './pages/admin/AdminDistributorRequests';
+import AdminTeamTree from './pages/admin/AdminTeamTree';
 
 function App() {
   return (
@@ -99,6 +100,7 @@ function App() {
               <Route path="admin/roi-management" element={<AdminRoiManagement />} />
               <Route path="admin/users" element={<AdminUsers />} />
               <Route path="admin/users/:id" element={<AdminUserDetails />} />
+              <Route path="admin/team-tree" element={<AdminTeamTree />} />
               <Route path="admin/kyc" element={<AdminKycManagement />} />
               <Route path="admin/income-history" element={<AdminIncomeHistory />} />
               <Route path="admin/level-income-history" element={<AdminIncomeHistory defaultType="level" />} />

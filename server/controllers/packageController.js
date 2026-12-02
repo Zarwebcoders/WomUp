@@ -189,7 +189,7 @@ const NEW_REFERRAL_AMOUNTS = {
 };
 
 // Helper function to distribute fixed referral income only (Skips Inactive Users)
-const distributeIncomes = async (sponsorIdOrCode, fromUserId, pkg, level, purchaseDate = null, quantity = 1) => {
+const distributeIncomes = async (sponsorIdOrCode, fromUserId, pkg, level, purchaseDate = null, quantity = 1, packageRequestId = null) => {
     if (level > 10) return;
 
     // Fetch buyer's purchaseDate if not passed to determine old vs new rates
@@ -245,16 +245,25 @@ const distributeIncomes = async (sponsorIdOrCode, fromUserId, pkg, level, purcha
             // Referral Income (Fixed Amount) only
             const refAmount = (referralAmounts[level - 1] || 0) * quantity;
             if (refAmount > 0) {
-                // Prevent duplicate income for same sponsor, fromUser, level
-                const alreadyExists = await Income.findOne({
-                    userId: sponsor._id,
-                    fromUser: fromUserId,
-                    level: level,
-                    incomeType: 'referral'
-                });
+                // Prevent duplicate income for same sponsor, fromUser, level, and packageRequestId
+                const duplicateQuery = packageRequestId
+                    ? {
+                        userId: sponsor._id,
+                        fromUser: fromUserId,
+                        level: level,
+                        incomeType: 'referral',
+                        packageRequestId: packageRequestId
+                    }
+                    : {
+                        userId: sponsor._id,
+                        fromUser: fromUserId,
+                        level: level,
+                        incomeType: 'referral'
+                    };
+                const alreadyExists = await Income.findOne(duplicateQuery);
 
                 if (alreadyExists) {
-                    console.log(`[Referral Payout] Income already exists for sponsor ${sponsor.userId || sponsor.name} from ${fromUserId} at level ${level}. Skipping duplicate.`);
+                    console.log(`[Referral Payout] Income already exists for sponsor ${sponsor.userId || sponsor.name} from ${fromUserId} at level ${level} (req: ${packageRequestId || 'legacy'}). Skipping duplicate.`);
                 } else {
                     sponsor.referralIncome = (sponsor.referralIncome || 0) + refAmount;
                     sponsor.totalIncome = (sponsor.totalIncome || 0) + refAmount;
@@ -265,6 +274,7 @@ const distributeIncomes = async (sponsorIdOrCode, fromUserId, pkg, level, purcha
                         amount: refAmount,
                         fromUser: fromUserId,
                         level: level,
+                        packageRequestId: packageRequestId || undefined,
                         showToUser: true
                     });
 
@@ -281,7 +291,7 @@ const distributeIncomes = async (sponsorIdOrCode, fromUserId, pkg, level, purcha
     // Move to next level sponsor (always continue to upline if referredBy exists)
     const shouldContinue = sponsor.referredBy;
     if (shouldContinue) {
-        await distributeIncomes(sponsor.referredBy, fromUserId, pkg, nextLevel, dateForRates, quantity);
+        await distributeIncomes(sponsor.referredBy, fromUserId, pkg, nextLevel, dateForRates, quantity, packageRequestId);
     }
 };
 
@@ -381,8 +391,9 @@ const distributeDailyReferralIncomes = async (req, res) => {
                     buyer._id,
                     pkg,
                     1,
-                    buyer.packagePurchaseDate || reqDoc.createdAt,
-                    reqDoc.quantity || 1
+                    reqDoc.updatedAt || buyer.packagePurchaseDate || reqDoc.createdAt,
+                    reqDoc.quantity || 1,
+                    reqDoc._id
                 );
             }
 

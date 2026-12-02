@@ -17,7 +17,8 @@ import {
     Copy,
     Check,
     User,
-    UserPlus
+    UserPlus,
+    GitBranch
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import logo from '../../assets/logo.png';
@@ -61,6 +62,7 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
         { name: 'My Profile', icon: User, path: '/profile' },
         { name: 'ROI Management', icon: CircleDollarSign, path: '/admin/roi-management' },
         { name: 'User Management', icon: Users, path: '/admin/users' },
+        { name: 'User Team & Tree', icon: GitBranch, path: '/admin/team-tree' },
         { name: 'Package Requests', icon: ShieldCheck, path: '/admin/package-requests' },
         { name: 'Distributor Requests', icon: UserPlus, path: '/admin/distributor-requests' },
         { name: 'KYC Management', icon: ShieldCheck, path: '/admin/kyc' },

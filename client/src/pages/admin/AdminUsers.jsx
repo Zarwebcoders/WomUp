@@ -3,7 +3,7 @@ import axios from 'axios';
 import API_URL from '../../config/api';
 import { motion } from 'framer-motion';
 import { useAuth } from '../../context/AuthContext';
-import { Search, Eye, UserX, ShieldCheck, LogIn, Download } from 'lucide-react';
+import { Search, Eye, UserX, ShieldCheck, LogIn, Download, GitBranch } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 const AdminUsers = () => {
@@ -409,6 +409,13 @@ const AdminUsers = () => {
                                                 title="View Details"
                                             >
                                                 <Eye size={16} />
+                                            </Link>
+                                            <Link 
+                                                to={`/admin/team-tree?userId=${u._id}`}
+                                                className="p-2 bg-white/5 text-blue-400 rounded-lg hover:bg-blue-500/20 transition-all"
+                                                title="View Team & Tree"
+                                            >
+                                                <GitBranch size={16} />
                                             </Link>
                                             {u._id !== adminUser._id && (
                                                 <button 
