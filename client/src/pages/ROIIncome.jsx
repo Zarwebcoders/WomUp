@@ -86,7 +86,14 @@ const ROIIncome = () => {
                                     <td className="px-8 py-4 flex items-center space-x-3">
                                         <div className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center"><TrendingUp size={14} className="text-primary" /></div>
                                         <div>
-                                            <p className="font-medium text-white">Monthly ROI</p>
+                                            <div className="flex items-center gap-2">
+                                                <p className="font-medium text-white">Monthly ROI</p>
+                                                {log.roiMonth && (
+                                                    <span className="px-2 py-0.5 rounded bg-primary/15 border border-primary/30 text-primary-light text-[10px] font-bold uppercase">
+                                                        Month {log.roiMonth}
+                                                    </span>
+                                                )}
+                                            </div>
                                             <p className="text-[10px] text-gray-500 uppercase tracking-tighter">Automatic Distribution</p>
                                         </div>
                                     </td>
