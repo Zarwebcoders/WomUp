@@ -5,12 +5,17 @@ const PackageRequest = require('../models/PackageRequest');
 const Income = require('../models/Income');
 const { countUserDirects, isLevelUnlocked, getRequiredDirectsForLevel } = require('../utils/levelEligibility');
 
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+
 const getISTDateParts = (date) => {
-    const ist = new Date(new Date(date).getTime() + 5.5 * 60 * 60 * 1000);
+    const ist = new Date(new Date(date).getTime() + IST_OFFSET_MS);
     return {
         year: ist.getUTCFullYear(),
         month: ist.getUTCMonth(), // 0-11
-        day: ist.getUTCDate()
+        day: ist.getUTCDate(),
+        hours: ist.getUTCHours(),
+        minutes: ist.getUTCMinutes(),
+        seconds: ist.getUTCSeconds()
     };
 };
 
@@ -30,6 +35,22 @@ const getCompletedMonthsIST = (approvedDate, nowDate = new Date()) => {
         months -= 1;
     }
     return Math.max(0, months);
+};
+
+// Compute exact IST due anniversary timestamp for `monthsCount` after package APPROVED date
+const getDueAnniversaryDateIST = (approvedDate, monthsCount) => {
+    const app = getISTDateParts(approvedDate);
+    const totalMonths = app.month + monthsCount;
+    const targetYear = app.year + Math.floor(totalMonths / 12);
+    const targetMonth = totalMonths % 12;
+
+    const lastDayOfApprovalMonth = new Date(Date.UTC(app.year, app.month + 1, 0)).getUTCDate();
+    const maxDaysInTargetMonth = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
+    const targetDay = (app.day === lastDayOfApprovalMonth)
+        ? maxDaysInTargetMonth
+        : Math.min(app.day, maxDaysInTargetMonth);
+
+    return new Date(Date.UTC(targetYear, targetMonth, targetDay, app.hours, app.minutes, app.seconds) - IST_OFFSET_MS);
 };
 
 let isRunningMonthlyROI = false;
@@ -146,6 +167,13 @@ const distributeMonthlyROI = async (req, res) => {
                     }
 
                     if (!alreadyPaid) {
+                        const rawDueDate = lot.approvedDate
+                            ? getDueAnniversaryDateIST(lot.approvedDate, m)
+                            : new Date();
+                        const dueDate = (!testMonth && rawDueDate.getTime() <= Date.now())
+                            ? rawDueDate
+                            : new Date();
+
                         await User.updateOne(
                             { _id: user._id },
                             { $inc: { roiIncome: roiAmount, totalIncome: roiAmount } }
@@ -158,7 +186,8 @@ const distributeMonthlyROI = async (req, res) => {
                             level: 0,
                             packageRequestId: lot.requestId || undefined,
                             roiMonth: m,
-                            showToUser: true
+                            showToUser: true,
+                            createdAt: dueDate
                         });
 
                         // Distribute Level Income to upline (10 levels)
@@ -170,7 +199,8 @@ const distributeMonthlyROI = async (req, res) => {
                                 1,
                                 lot.pkg,
                                 lot.requestId,
-                                m
+                                m,
+                                dueDate
                             );
                         }
 
@@ -232,7 +262,8 @@ const distributeLevelIncomeFromROI = async (
     level,
     pkg,
     packageRequestId = null,
-    roiMonth = null
+    roiMonth = null,
+    createdAtOverride = null
 ) => {
     if (level > 10) return;
 
@@ -278,7 +309,8 @@ const distributeLevelIncomeFromROI = async (
                     level: level,
                     packageRequestId: packageRequestId || undefined,
                     roiMonth: roiMonth || undefined,
-                    showToUser: false
+                    showToUser: false,
+                    ...(createdAtOverride ? { createdAt: createdAtOverride } : {})
                 });
             }
         }
@@ -295,7 +327,8 @@ const distributeLevelIncomeFromROI = async (
             nextLevel,
             pkg,
             packageRequestId,
-            roiMonth
+            roiMonth,
+            createdAtOverride
         );
     }
 };
