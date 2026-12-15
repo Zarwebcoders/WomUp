@@ -4,6 +4,7 @@ const Package = require('../models/Package');
 const PackageRequest = require('../models/PackageRequest');
 const Income = require('../models/Income');
 const { countUserDirects, isLevelUnlocked, getRequiredDirectsForLevel } = require('../utils/levelEligibility');
+const { isAuthorizedCronOrAdmin, acquireCronLock, releaseCronLock } = require('../utils/cronHelpers');
 
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 
@@ -59,14 +60,13 @@ let lastRoiAutoCheckTime = 0;
 // Self-healing automatic checker: catches up any due monthly ROI & level income automatically
 const autoTriggerMonthlyROIIfNeeded = async () => {
     const nowMs = Date.now();
+    if (isRunningMonthlyROI) return;
     // Throttle automatic check to at most once every 30 minutes
     if (nowMs - lastRoiAutoCheckTime < 30 * 60 * 1000) return;
     lastRoiAutoCheckTime = nowMs;
-
-    if (isRunningMonthlyROI) return;
+    isRunningMonthlyROI = true;
 
     try {
-        isRunningMonthlyROI = true;
         await distributeMonthlyROI();
     } catch (err) {
         console.error('[ROI Auto-Trigger Error]:', err.message);
@@ -76,17 +76,27 @@ const autoTriggerMonthlyROIIfNeeded = async () => {
 };
 
 // @desc    Distribute Monthly ROI (counts from package approved date with full catch-up)
-// @access  Internal/Admin
+// @access  Internal (Vercel Cron / cron-job.org secret) / Admin
 const distributeMonthlyROI = async (req, res) => {
+    let lockToken = null;
     try {
-        // Security check: Only allow Vercel Cron or Admin when invoked via HTTP
-        if (req) {
-            const isVercelCron = req.headers && req.headers['x-vercel-cron'] === '1';
-            const isAdmin = req.user && req.user.role === 'admin';
+        // Security check: Only allow Vercel Cron, cron-job.org secret, or Admin when invoked via HTTP
+        if (req && process.env.NODE_ENV === 'production' && !isAuthorizedCronOrAdmin(req)) {
+            return res.status(401).json({ message: 'Unauthorized access' });
+        }
 
-            if (!isVercelCron && !isAdmin && process.env.NODE_ENV === 'production') {
-                return res.status(401).json({ message: 'Unauthorized access' });
+        lockToken = await acquireCronLock('monthly-roi-distribution', 180000);
+        if (!lockToken) {
+            console.log('🔒 [ROI Distribution] Skipped: lock already held by another worker.');
+            if (res) {
+                return res.json({
+                    message: 'ROI distribution already in progress on another worker',
+                    skipped: true,
+                    processedCount: 0,
+                    totalDistributed: 0
+                });
             }
+            return { skipped: true, processedCount: 0, totalDistributed: 0 };
         }
 
         // Auto-delete users who registered but never activated within 30 days
@@ -100,10 +110,34 @@ const distributeMonthlyROI = async (req, res) => {
             console.log(`🗑️  Auto-deleted ${deletedUnactivated.deletedCount} unactivated user(s) older than 30 days`);
         }
 
-        const users = await User.find({
-            packageId: { $exists: true, $ne: null },
-            isActive: true
-        }).populate('packageId');
+        const [users, allApprovedReqs, existingRoiDocs] = await Promise.all([
+            User.find({
+                packageId: { $exists: true, $ne: null },
+                isActive: true
+            }).populate('packageId').lean(),
+            PackageRequest.find({ status: 'approved' })
+                .select('userId packageId quantity updatedAt createdAt')
+                .populate('packageId')
+                .lean(),
+            Income.find({ incomeType: 'roi' })
+                .select('userId packageRequestId roiMonth')
+                .lean()
+        ]);
+
+        const reqsByUser = new Map();
+        for (const r of allApprovedReqs) {
+            const k = String(r.userId);
+            if (!reqsByUser.has(k)) reqsByUser.set(k, []);
+            reqsByUser.get(k).push(r);
+        }
+        for (const list of reqsByUser.values()) {
+            list.sort((a, b) => new Date(a.updatedAt || a.createdAt) - new Date(b.updatedAt || b.createdAt));
+        }
+
+        const paidRoiKeys = new Set();
+        for (const inc of existingRoiDocs) {
+            paidRoiKeys.add(`${inc.userId}|${inc.packageRequestId || 'legacy'}|${inc.roiMonth}`);
+        }
 
         const now = new Date();
         const testMonth = req?.query?.testMonth ? Number(req.query.testMonth) : null;
@@ -112,12 +146,7 @@ const distributeMonthlyROI = async (req, res) => {
 
         for (const user of users) {
             // Count from Package Approved Date (PackageRequest.updatedAt), NOT packagePurchaseDate
-            const approvedRequests = await PackageRequest.find({
-                userId: user._id,
-                status: 'approved'
-            })
-                .populate('packageId')
-                .sort({ updatedAt: 1, createdAt: 1 });
+            const approvedRequests = reqsByUser.get(String(user._id)) || [];
 
             // Build list of package lots (fallback to user.activatedAt only if no PackageRequest exists)
             const packageLots = approvedRequests.length > 0
@@ -151,20 +180,17 @@ const distributeMonthlyROI = async (req, res) => {
                         // Admin decided custom ROI applies once per user per month from month 8+
                         roiAmount = lotIdx === 0 ? (Number(user.monthlyRoiAmount) || 0) : 0;
                     } else {
-                        const scheduleVal = lot.pkg.roiSchedule ? (lot.pkg.roiSchedule.get(String(m)) || 0) : 0;
+                        const sched = lot.pkg.roiSchedule;
+                        const scheduleVal = sched
+                            ? (sched instanceof Map ? (sched.get(String(m)) || 0) : (sched[String(m)] || 0))
+                            : 0;
                         roiAmount = scheduleVal * lot.qty;
                     }
 
                     if (roiAmount <= 0) continue;
 
-                    let alreadyPaid = false;
-                    if (!testMonth) {
-                        const duplicateQuery = lot.requestId
-                            ? { userId: user._id, incomeType: 'roi', packageRequestId: lot.requestId, roiMonth: m }
-                            : { userId: user._id, incomeType: 'roi', packageRequestId: { $exists: false }, roiMonth: m };
-                        const existing = await Income.findOne(duplicateQuery).select('_id');
-                        alreadyPaid = !!existing;
-                    }
+                    const paidKey = `${user._id}|${lot.requestId || 'legacy'}|${m}`;
+                    const alreadyPaid = !testMonth && paidRoiKeys.has(paidKey);
 
                     if (!alreadyPaid) {
                         const rawDueDate = lot.approvedDate
@@ -174,38 +200,50 @@ const distributeMonthlyROI = async (req, res) => {
                             ? rawDueDate
                             : new Date();
 
-                        await User.updateOne(
-                            { _id: user._id },
-                            { $inc: { roiIncome: roiAmount, totalIncome: roiAmount } }
-                        );
-
-                        await Income.create({
-                            userId: user._id,
-                            incomeType: 'roi',
-                            amount: roiAmount,
-                            level: 0,
-                            packageRequestId: lot.requestId || undefined,
-                            roiMonth: m,
-                            showToUser: true,
-                            createdAt: dueDate
-                        });
-
-                        // Distribute Level Income to upline (10 levels)
-                        if (user.referredBy) {
-                            await distributeLevelIncomeFromROI(
-                                user.referredBy,
-                                user._id,
-                                roiAmount,
-                                1,
-                                lot.pkg,
-                                lot.requestId,
-                                m,
-                                dueDate
-                            );
+                        let inserted = false;
+                        try {
+                            await Income.create({
+                                userId: user._id,
+                                incomeType: 'roi',
+                                amount: roiAmount,
+                                level: 0,
+                                packageRequestId: lot.requestId || undefined,
+                                roiMonth: m,
+                                showToUser: true,
+                                createdAt: dueDate
+                            });
+                            inserted = true;
+                        } catch (createErr) {
+                            if (createErr.code === 11000) {
+                                console.log(`[ROI] Duplicate prevented by DB index for ${user.userId} M${m} (req: ${lot.requestId})`);
+                            } else {
+                                throw createErr;
+                            }
                         }
 
-                        processedCount++;
-                        totalDistributed += roiAmount;
+                        if (inserted) {
+                            await User.updateOne(
+                                { _id: user._id },
+                                { $inc: { roiIncome: roiAmount, totalIncome: roiAmount } }
+                            );
+
+                            // Distribute Level Income to upline (10 levels)
+                            if (user.referredBy) {
+                                await distributeLevelIncomeFromROI(
+                                    user.referredBy,
+                                    user._id,
+                                    roiAmount,
+                                    1,
+                                    lot.pkg,
+                                    lot.requestId,
+                                    m,
+                                    dueDate
+                                );
+                            }
+
+                            processedCount++;
+                            totalDistributed += roiAmount;
+                        }
                     }
                 }
             }
@@ -223,6 +261,8 @@ const distributeMonthlyROI = async (req, res) => {
     } catch (error) {
         console.error('ROI Error:', error);
         if (res) res.status(500).json({ message: 'Internal Server Error' });
+    } finally {
+        await releaseCronLock('monthly-roi-distribution', lockToken);
     }
 };
 
@@ -301,17 +341,25 @@ const distributeLevelIncomeFromROI = async (
 
                 // Level income stays OFF (showToUser: false) by default until Admin turns it ON.
                 // Balance (sponsor.levelIncome / sponsor.totalIncome) is credited when Admin turns it ON.
-                await Income.create({
-                    userId: sponsor._id,
-                    incomeType: 'level',
-                    amount: levelIncomeAmount,
-                    fromUser: fromUserId,
-                    level: level,
-                    packageRequestId: packageRequestId || undefined,
-                    roiMonth: roiMonth || undefined,
-                    showToUser: false,
-                    ...(createdAtOverride ? { createdAt: createdAtOverride } : {})
-                });
+                try {
+                    await Income.create({
+                        userId: sponsor._id,
+                        incomeType: 'level',
+                        amount: levelIncomeAmount,
+                        fromUser: fromUserId,
+                        level: level,
+                        packageRequestId: packageRequestId || undefined,
+                        roiMonth: roiMonth || undefined,
+                        showToUser: false,
+                        ...(createdAtOverride ? { createdAt: createdAtOverride } : {})
+                    });
+                } catch (createErr) {
+                    if (createErr.code === 11000) {
+                        console.log(`[ROI Level Payout] Duplicate prevented by DB index for ${sponsor.userId} L${level} M${roiMonth}`);
+                    } else {
+                        throw createErr;
+                    }
+                }
             }
         }
         nextLevel = level + 1;

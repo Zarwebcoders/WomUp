@@ -37,6 +37,9 @@ const packageRequestSchema = new mongoose.Schema({
         default: false,
         index: true
     },
+    incomeDistributingAt: {
+        type: Date
+    },
     incomeDistributedAt: {
         type: Date
     },
