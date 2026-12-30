@@ -49,6 +49,7 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
         { name: 'KYC Verification', icon: ShieldCheck, path: '/kyc' },
         { name: 'Referral Link', icon: LinkIcon, path: '/referral-link' },
         { name: 'Team Details', icon: Users, path: '/team' },
+        { name: 'Team Tree', icon: GitBranch, path: '/team-tree' },
         { name: 'Level Income', icon: Layers, path: '/level-income' },
         { name: 'Referral Income', icon: HandCoins, path: '/referral-income' },
         { name: 'Packages', icon: Package, path: '/packages' },

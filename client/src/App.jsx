@@ -26,6 +26,7 @@ import DistributerRegister from './pages/DistributerRegister';
 import Dashboard from './pages/Dashboard';
 import ReferralLink from './pages/ReferralLink';
 import TeamDetails from './pages/TeamDetails';
+import TeamTree from './pages/TeamTree';
 import Packages from './pages/Packages';
 import ROIIncome from './pages/ROIIncome';
 import IncomePage from './pages/IncomePage';
@@ -87,6 +88,7 @@ function App() {
               <Route path="kyc" element={<KycVerification />} />
               <Route path="referral-link" element={<ReferralLink />} />
               <Route path="team" element={<TeamDetails />} />
+              <Route path="team-tree" element={<TeamTree />} />
               <Route path="packages" element={<Packages />} />
               <Route path="purchase-history" element={<PurchaseHistory />} />
               <Route path="roi-income" element={<ROIIncome />} />

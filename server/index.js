@@ -110,6 +110,7 @@ app.use('/api/dashboard', dashboardRoutes);
 
 const referralRoutes = express.Router();
 referralRoutes.get('/eligibility', require('./middleware/authMiddleware').protect, require('./controllers/referralController').getLevelEligibility);
+referralRoutes.get('/my-tree', require('./middleware/authMiddleware').protect, require('./controllers/referralController').getMyTeamTree);
 referralRoutes.get('/team/:level', require('./middleware/authMiddleware').protect, require('./controllers/referralController').getTeamByLevel);
 referralRoutes.get('/admin/user/:id', require('./middleware/authMiddleware').protect, require('./middleware/authMiddleware').admin, require('./controllers/referralController').getAdminUserTeam);
 app.use('/api/referral', referralRoutes);

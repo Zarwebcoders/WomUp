@@ -155,19 +155,16 @@ const getTeamByLevel = async (req, res) => {
     }
 };
 
-// @desc    Get full 10-level team list & nested network tree for any user (Admin only)
-// @route   GET /api/referral/admin/user/:id
-// @access  Private/Admin
-const getAdminUserTeam = async (req, res) => {
-    try {
-        const targetUser = await User.findById(req.params.id)
-            .select('name email userId mobile role isActive referralCode referredBy teamCount createdAt packageId packageQuantity unlockedLevelOverride totalIncome')
-            .populate('packageId', 'packageName price')
-            .lean();
+// Shared helper to build 10-level team list & nested network tree for a given userId
+const buildUserTeamTreeData = async (targetUserId) => {
+    const targetUser = await User.findById(targetUserId)
+        .select('name email userId mobile role isActive referralCode referredBy teamCount createdAt packageId packageQuantity unlockedLevelOverride totalIncome')
+        .populate('packageId', 'packageName price')
+        .lean();
 
-        if (!targetUser) {
-            return res.status(404).json({ message: 'User not found' });
-        }
+    if (!targetUser) {
+        return null;
+    }
 
         const directCount = await countUserDirects(targetUser);
         const overrideLevel = Number(targetUser.unlockedLevelOverride) || 0;
@@ -284,19 +281,47 @@ const getAdminUserTeam = async (req, res) => {
             children: buildTree(targetUser, 1)
         };
 
-        res.json({
-            directCount,
-            maxUnlockedLevel,
-            unlockedLevelOverride: overrideLevel,
-            levelStatuses,
-            totalTeamMembers: team.length,
-            team,
-            tree: treeRoot
-        });
+    return {
+        directCount,
+        maxUnlockedLevel,
+        unlockedLevelOverride: overrideLevel,
+        levelStatuses,
+        totalTeamMembers: team.length,
+        team,
+        tree: treeRoot
+    };
+};
+
+// @desc    Get full 10-level team list & nested network tree for any user (Admin only)
+// @route   GET /api/referral/admin/user/:id
+// @access  Private/Admin
+const getAdminUserTeam = async (req, res) => {
+    try {
+        const data = await buildUserTeamTreeData(req.params.id);
+        if (!data) {
+            return res.status(404).json({ message: 'User not found' });
+        }
+        res.json(data);
     } catch (error) {
         console.error('Admin User Team API Error:', error);
         res.status(500).json({ message: 'Server Error' });
     }
 };
 
-module.exports = { getTeamByLevel, getLevelEligibility, getAdminUserTeam };
+// @desc    Get logged-in user's full 10-level team & nested network tree
+// @route   GET /api/referral/my-tree
+// @access  Private
+const getMyTeamTree = async (req, res) => {
+    try {
+        const data = await buildUserTeamTreeData(req.user._id);
+        if (!data) {
+            return res.status(404).json({ message: 'User not found' });
+        }
+        res.json(data);
+    } catch (error) {
+        console.error('My Team Tree API Error:', error);
+        res.status(500).json({ message: 'Server Error' });
+    }
+};
+
+module.exports = { getTeamByLevel, getLevelEligibility, getAdminUserTeam, getMyTeamTree };
