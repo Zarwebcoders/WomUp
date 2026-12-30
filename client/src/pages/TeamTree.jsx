@@ -11,7 +11,9 @@ import {
     Layers,
     Package
 } from 'lucide-react';
-import api from '../utils/api';
+import axios from 'axios';
+import API_URL from '../config/api';
+import { useAuth } from '../context/AuthContext';
 
 const TreeNode = ({ node, depth = 0, expandedIds, toggleExpand, searchTerm }) => {
     const hasChildren = Array.isArray(node.children) && node.children.length > 0;
@@ -113,6 +115,7 @@ const TreeNode = ({ node, depth = 0, expandedIds, toggleExpand, searchTerm }) =>
 };
 
 const TeamTree = () => {
+    const { user } = useAuth();
     const [data, setData] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
@@ -122,7 +125,10 @@ const TeamTree = () => {
     useEffect(() => {
         const fetchTree = async () => {
             try {
-                const res = await api.get('/referral/my-tree');
+                const token = user?.token || JSON.parse(localStorage.getItem('userInfo') || '{}')?.token;
+                const res = await axios.get(`${API_URL}/api/referral/my-tree`, {
+                    headers: { Authorization: `Bearer ${token}` }
+                });
                 setData(res.data);
                 // Expand root and level 1 by default
                 if (res.data?.tree?._id) {
