@@ -374,12 +374,6 @@ const AdminUserDetails = () => {
                                 <Shield size={12} />
                                 <span>{user.role}</span>
                             </div>
-                            <div className={`inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${
-                                user.isActive ? 'bg-green-500/10 text-green-500' : 'bg-red-500/10 text-red-500'
-                            }`}>
-                                <span className={`w-1.5 h-1.5 rounded-full ${user.isActive ? 'bg-green-500' : 'bg-red-500'}`}></span>
-                                <span>{user.isActive ? 'Active' : 'Inactive'}</span>
-                            </div>
                         </div>
                     </div>
 
@@ -409,29 +403,6 @@ const AdminUserDetails = () => {
                             </div>
                         )}
                     </div>
-
-                    {user.role !== 'admin' && (
-                        <button
-                            onClick={toggleUserStatus}
-                            className={`w-full py-2.5 px-4 rounded-xl text-sm font-bold flex items-center justify-center space-x-2 transition-all ${
-                                user.isActive
-                                ? 'bg-red-500/15 text-red-500 hover:bg-red-500/25 border border-red-500/10'
-                                : 'bg-green-500/15 text-green-500 hover:bg-green-500/25 border border-green-500/10'
-                            }`}
-                        >
-                            {user.isActive ? (
-                                <>
-                                    <UserMinus size={16} />
-                                    <span>Deactivate Account</span>
-                                </>
-                            ) : (
-                                <>
-                                    <UserCheck size={16} />
-                                    <span>Activate Account</span>
-                                </>
-                            )}
-                        </button>
-                    )}
                 </div>
 
                 {/* Main Details */}
