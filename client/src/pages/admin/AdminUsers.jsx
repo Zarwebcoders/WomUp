@@ -325,13 +325,14 @@ const AdminUsers = () => {
                                 <th className="px-6 py-4 text-xs font-bold uppercase text-gray-400">Sponsor Info</th>
                                 <th className="px-6 py-4 text-xs font-bold uppercase text-gray-400">Team / Income</th>
                                 <th className="px-6 py-4 text-xs font-bold uppercase text-gray-400">Package</th>
+                                <th className="px-6 py-4 text-xs font-bold uppercase text-gray-400">Status</th>
                                 <th className="px-6 py-4 text-xs font-bold uppercase text-gray-400">Joining Date</th>
                                 <th className="px-6 py-4 text-xs font-bold uppercase text-gray-400 text-center">Action</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-white/5">
                             {loading ? (
-                                <tr><td colSpan="6" className="px-8 py-20 text-center text-gray-500">Loading platform users...</td></tr>
+                                <tr><td colSpan="7" className="px-8 py-20 text-center text-gray-500">Loading platform users...</td></tr>
                             ) : currentItems.length > 0 ? currentItems.map((u) => (
                                 <tr key={u._id} className="hover:bg-white/[0.02] transition-colors">
                                     <td className="px-6 py-4">
@@ -375,6 +376,16 @@ const AdminUsers = () => {
                                         </div>
                                     </td>
                                     <td className="px-6 py-4">
+                                        <div className="flex flex-col space-y-1">
+                                            <div className="flex items-center space-x-1.5">
+                                                <div className={`w-1.5 h-1.5 rounded-full ${u.isActive ? 'bg-green-500' : 'bg-red-500'}`}></div>
+                                                <span className={`text-[10px] font-bold uppercase tracking-widest ${u.isActive ? 'text-green-500' : 'text-red-500'}`}>
+                                                    {u.isActive ? 'Active' : 'Inactive'}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td className="px-6 py-4">
                                         {u.activatedAt || u.packagePurchaseDate ? (
                                             <div className="flex flex-col">
                                                 <span className="text-white text-xs font-medium">
@@ -415,11 +426,30 @@ const AdminUsers = () => {
                                                     <LogIn size={16} />
                                                 </button>
                                             )}
+                                            {u.role !== 'admin' && (
+                                                u.isActive ? (
+                                                    <button 
+                                                        onClick={() => toggleUserStatus(u._id, true)}
+                                                        className="p-2 bg-white/5 text-red-500 rounded-lg hover:bg-red-500/20 transition-all"
+                                                        title="Deactivate User"
+                                                    >
+                                                        <UserX size={16} />
+                                                    </button>
+                                                ) : (
+                                                    <button 
+                                                        onClick={() => toggleUserStatus(u._id, false)}
+                                                        className="p-2 bg-white/5 text-green-500 rounded-lg hover:bg-green-500/20 transition-all"
+                                                        title="Activate User"
+                                                    >
+                                                        <ShieldCheck size={16} />
+                                                    </button>
+                                                )
+                                            )}
                                         </div>
                                     </td>
                                 </tr>
                             )) : (
-                                <tr><td colSpan="6" className="px-8 py-20 text-center text-gray-500">No users found on the platform.</td></tr>
+                                <tr><td colSpan="7" className="px-8 py-20 text-center text-gray-500">No users found on the platform.</td></tr>
                             )}
                         </tbody>
                     </table>
